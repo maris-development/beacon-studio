@@ -1,9 +1,22 @@
 {
     "window": {
-        "open": "Open the assistant"
+        "open": "Open the assistant",
+        "title": "Assistant",
+        "collapse": "Collapse the assistant",
+        "settings": "Assistant settings",
+        "newChat": "New chat",
+        "back": "Back to the chat",
+        "noModel": "No model set"
     },
     "chat": {
         "noProvider": "Set a model in the assistant settings first.",
-        "failed": "The request failed."
+        "failed": "The request failed.",
+        "empty": "Ask a question about your data.",
+        "placeholder": "Type a message",
+        "send": "Send",
+        "stop": "Stop",
+        "stopped": "Stopped",
+        "you": "You",
+        "assistant": "Assistant"
     }
 }

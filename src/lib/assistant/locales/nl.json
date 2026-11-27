@@ -1,9 +1,22 @@
 {
     "window": {
-        "open": "Open de assistent"
+        "open": "Open de assistent",
+        "title": "Assistent",
+        "collapse": "Assistent inklappen",
+        "settings": "Instellingen van de assistent",
+        "newChat": "Nieuw gesprek",
+        "back": "Terug naar het gesprek",
+        "noModel": "Geen model ingesteld"
     },
     "chat": {
         "noProvider": "Stel eerst een model in bij de instellingen van de assistent.",
-        "failed": "Het verzoek is mislukt."
+        "failed": "Het verzoek is mislukt.",
+        "empty": "Stel een vraag over je data.",
+        "placeholder": "Typ een bericht",
+        "send": "Verstuur",
+        "stop": "Stop",
+        "stopped": "Gestopt",
+        "you": "Jij",
+        "assistant": "Assistent"
     }
 }

@@ -1,9 +1,22 @@
 {
     "window": {
-        "open": "Apri l'assistente"
+        "open": "Apri l'assistente",
+        "title": "Assistente",
+        "collapse": "Comprimi l'assistente",
+        "settings": "Impostazioni dell'assistente",
+        "newChat": "Nuova conversazione",
+        "back": "Torna alla conversazione",
+        "noModel": "Nessun modello impostato"
     },
     "chat": {
         "noProvider": "Imposta prima un modello nelle impostazioni dell'assistente.",
-        "failed": "La richiesta non è riuscita."
+        "failed": "La richiesta non è riuscita.",
+        "empty": "Fai una domanda sui tuoi dati.",
+        "placeholder": "Scrivi un messaggio",
+        "send": "Invia",
+        "stop": "Interrompi",
+        "stopped": "Interrotto",
+        "you": "Tu",
+        "assistant": "Assistente"
     }
 }
