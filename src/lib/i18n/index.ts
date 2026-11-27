@@ -121,6 +121,36 @@ export function translate(message: MessageKey | Message, values?: MessageValues)
     return get(t)(message, values);
 }
 
+/** Every key of a module catalog. A wrong key fails the type check. */
+export type CatalogKey<C> = Leaves<C>;
+
+type LocaleDictionary = Parameters<typeof addMessages>[1];
+
+export interface ModuleTranslator<K extends string> {
+    t: Readable<(key: K, values?: MessageValues) => string>;
+    translate(key: K, values?: MessageValues): string;
+}
+
+/** Add the catalogs of a module under a prefix. The module gets its own typed key set. */
+export function registerModuleCatalog<C extends object>(
+    prefix: string,
+    catalogs: { en: C } & { [Code in Exclude<LocaleCode, "en">]?: DeepPartial<C> }
+): ModuleTranslator<CatalogKey<C>> {
+    for (const [code, catalog] of Object.entries(catalogs)) {
+        addMessages(code, { [prefix]: catalog as LocaleDictionary });
+    }
+
+    const moduleT = derived(_, (format) => {
+        return (key: CatalogKey<C>, values?: MessageValues) =>
+            format(`${prefix}.${key}`, { values: withApp(values) });
+    });
+
+    return {
+        t: moduleT,
+        translate: (key, values) => get(moduleT)(key, values)
+    };
+}
+
 /** Make a {@link Message}. Domain code uses this, so it holds no locale state. */
 export function message(key: MessageKey, values?: MessageValues): Message {
     return { key, values };
