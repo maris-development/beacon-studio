@@ -118,7 +118,9 @@ export default ts.config(
                                 "@/assistant",
                                 "@/assistant/*",
                                 "$lib/assistant",
-                                "$lib/assistant/*"
+                                "$lib/assistant/*",
+                                "**/assistant",
+                                "**/assistant/*"
                             ],
                             message:
                                 "Boundary violation (spec section 5.11): only src/routes/+layout.svelte imports the assistant, and only its index."
@@ -164,7 +166,14 @@ export default ts.config(
                                 "$lib/services/*",
                                 "$lib/stores/*",
                                 "$lib/components/*",
-                                "$lib/telemetry/*"
+                                "$lib/telemetry/*",
+                                "**/host",
+                                "**/ui",
+                                "**/state",
+                                "**/services/*",
+                                "**/stores/*",
+                                "**/components/*",
+                                "**/telemetry/*"
                             ],
                             message:
                                 "Boundary violation (spec section 5.11): assistant/core is pure. It imports no host, ui, state, service, store, component or telemetry."
@@ -197,6 +206,10 @@ export default ts.config(
                                 "$lib/telemetry/*",
                                 "$lib/stores/*",
                                 "!$lib/stores/settings",
+                                "**/services/*",
+                                "**/telemetry/*",
+                                "**/stores/*",
+                                "!**/stores/settings",
                                 "$lib/components/*",
                                 "!$lib/components/ui",
                                 "!$lib/components/ui/*",
