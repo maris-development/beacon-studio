@@ -65,17 +65,41 @@ export function mergeToolCallDeltas(acc: Map<number, ToolCall>, deltas: unknown[
         if (!isRecord(delta)) {
             continue;
         }
-        const index = typeof delta.index === "number" ? delta.index : 0;
+        let fn: Record<string, unknown> | null = null;
+        if (isRecord(delta.function)) {
+            fn = delta.function;
+        }
+        let newId = "";
+        if (typeof delta.id === "string") {
+            newId = delta.id;
+        }
+        let newName = "";
+        if (fn && typeof fn.name === "string") {
+            newName = fn.name;
+        }
+        let index = 0;
+        if (typeof delta.index === "number") {
+            index = delta.index;
+        } else if (acc.size > 0) {
+            // Without an index, a delta continues the last call.
+            index = Math.max(...acc.keys());
+            const last = acc.get(index);
+            const otherId =
+                newId !== "" && last !== undefined && last.id !== "" && last.id !== newId;
+            const otherName = newName !== "" && last !== undefined && last.name !== "";
+            if (otherId || otherName) {
+                index = acc.size;
+            }
+        }
         let call = acc.get(index);
         if (!call) {
             call = { id: "", name: "", arguments: "" };
             acc.set(index, call);
         }
-        if (typeof delta.id === "string" && delta.id !== "") {
-            call.id = delta.id;
+        if (newId !== "") {
+            call.id = newId;
         }
-        const fn = delta.function;
-        if (!isRecord(fn)) {
+        if (!fn) {
             continue;
         }
         if (typeof fn.name === "string") {

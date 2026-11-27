@@ -89,16 +89,42 @@ function finishResult(
                 }
                 return call;
             });
-        finish = "tool_calls";
+        if (finish !== "length") {
+            finish = "tool_calls";
+        }
     }
     return { message, finish, usage };
+}
+
+function firstChoice(json: unknown): unknown {
+    if (isRecord(json) && Array.isArray(json.choices)) {
+        return json.choices[0];
+    }
+    return undefined;
+}
+
+function errorTextOf(chunk: Record<string, unknown>): string | null {
+    if (!("error" in chunk) || !chunk.error) {
+        return null;
+    }
+    const error = chunk.error;
+    if (isRecord(error) && typeof error.message === "string") {
+        return error.message;
+    }
+    if (typeof error === "string") {
+        return error;
+    }
+    return "The provider sent an error.";
 }
 
 export function createProvider(
     config: ProviderConfig,
     fetchFn: typeof fetch = (input, init) => fetch(input, init)
 ): Provider {
-    const token = config.token && config.token !== "" ? config.token : null;
+    let token: string | null = null;
+    if (config.token && config.token.trim() !== "") {
+        token = config.token.trim();
+    }
 
     function safe(text: string): string {
         return redact(text, token);
@@ -119,11 +145,13 @@ export function createProvider(
         if (error instanceof ProviderError) {
             return error;
         }
-        const name = isRecord(error) ? error.name : undefined;
-        if (signal.aborted || name === "AbortError") {
+        if (signal.aborted || (isRecord(error) && error.name === "AbortError")) {
             return new ProviderError("aborted", "The request was stopped.");
         }
-        const text = error instanceof Error ? error.message : String(error);
+        let text = String(error);
+        if (error instanceof Error) {
+            text = error.message;
+        }
         if (error instanceof TypeError) {
             return new ProviderError("network", safe(text));
         }
@@ -145,11 +173,11 @@ export function createProvider(
                 text = "";
             }
             const detail = safe(text).slice(0, 500);
-            throw new ProviderError(
-                "http",
-                `HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
-                response.status
-            );
+            let message = `HTTP ${response.status}`;
+            if (detail !== "") {
+                message += `: ${detail}`;
+            }
+            throw new ProviderError("http", message, response.status);
         }
         return response;
     }
@@ -175,11 +203,15 @@ export function createProvider(
             if (!isRecord(chunk)) {
                 continue;
             }
+            const errorText = errorTextOf(chunk);
+            if (errorText !== null) {
+                throw new ProviderError("http", safe(errorText).slice(0, 500));
+            }
             const parsedUsage = usageOf(chunk.usage);
             if (parsedUsage) {
                 usage = parsedUsage;
             }
-            const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
+            const choice = firstChoice(chunk);
             if (!isRecord(choice)) {
                 continue;
             }
@@ -205,20 +237,29 @@ export function createProvider(
     }
 
     function readWhole(json: unknown): ChatResult {
-        const choice = isRecord(json) && Array.isArray(json.choices) ? json.choices[0] : undefined;
+        const choice = firstChoice(json);
         if (!isRecord(choice) || !isRecord(choice.message)) {
             throw new ProviderError("parse", "The response has no message.");
         }
         const message = choice.message;
         const calls = new Map<number, ToolCall>();
         if (Array.isArray(message.tool_calls)) {
-            mergeToolCallDeltas(calls, message.tool_calls);
+            const indexed = message.tool_calls.map((call: unknown, index: number) => {
+                if (isRecord(call)) {
+                    return { ...call, index };
+                }
+                return call;
+            });
+            mergeToolCallDeltas(calls, indexed);
         }
         let content = "";
         if (typeof message.content === "string") {
             content = message.content;
         }
-        const usage = isRecord(json) ? usageOf(json.usage) : null;
+        let usage: ChatResult["usage"] = null;
+        if (isRecord(json)) {
+            usage = usageOf(json.usage);
+        }
         return finishResult(content, calls, choice.finish_reason, usage);
     }
 
@@ -266,8 +307,11 @@ export function createProvider(
             } catch (error) {
                 throw failure(error, signal);
             }
-            const data = isRecord(json) && Array.isArray(json.data) ? json.data : [];
             const ids: string[] = [];
+            let data: unknown[] = [];
+            if (isRecord(json) && Array.isArray(json.data)) {
+                data = json.data;
+            }
             for (const item of data) {
                 if (isRecord(item) && typeof item.id === "string") {
                     ids.push(item.id);

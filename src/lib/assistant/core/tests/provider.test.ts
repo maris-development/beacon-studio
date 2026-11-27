@@ -177,6 +177,89 @@ describe("createProvider chat", () => {
         expect(result.message.toolCalls?.[0].id).not.toBe("");
     });
 
+    it("keeps two calls of a non-stream response apart", async () => {
+        const { fn } = fakeFetch(() =>
+            jsonResponse({
+                choices: [
+                    {
+                        message: {
+                            role: "assistant",
+                            content: null,
+                            tool_calls: [
+                                {
+                                    id: "c1",
+                                    type: "function",
+                                    function: { name: "run_query", arguments: '{"a":1}' }
+                                },
+                                {
+                                    id: "c2",
+                                    type: "function",
+                                    function: { name: "peek", arguments: { b: 2 } }
+                                }
+                            ]
+                        },
+                        finish_reason: "tool_calls"
+                    }
+                ]
+            })
+        );
+        const result = await createProvider(baseConfig, fn).chat({
+            messages: userMessages,
+            signal: new AbortController().signal
+        });
+        expect(result.message.toolCalls).toEqual([
+            { id: "c1", name: "run_query", arguments: '{"a":1}' },
+            { id: "c2", name: "peek", arguments: '{"b":2}' }
+        ]);
+    });
+
+    it("keeps length as the finish when tool calls exist", async () => {
+        const { fn } = fakeFetch(() =>
+            jsonResponse({
+                choices: [
+                    {
+                        message: {
+                            role: "assistant",
+                            content: "",
+                            tool_calls: [{ id: "c1", function: { name: "run", arguments: "{}" } }]
+                        },
+                        finish_reason: "length"
+                    }
+                ]
+            })
+        );
+        const result = await createProvider(baseConfig, fn).chat({
+            messages: userMessages,
+            signal: new AbortController().signal
+        });
+        expect(result.finish).toBe("length");
+        expect(result.message.toolCalls).toHaveLength(1);
+    });
+
+    it("throws http on an error event in a stream", async () => {
+        const { fn } = fakeFetch(() =>
+            sseResponse('data: {"error":{"message":"quota for sk-secret gone"}}\n\n')
+        );
+        const error = (await createProvider({ ...baseConfig, token: "sk-secret", stream: true }, fn)
+            .chat({ messages: userMessages, signal: new AbortController().signal })
+            .catch((e: unknown) => e)) as ProviderError;
+        expect(error).toBeInstanceOf(ProviderError);
+        expect(error.kind).toBe("http");
+        expect(error.status).toBeNull();
+        expect(error.message).toContain("***");
+        expect(error.message).not.toContain("sk-secret");
+    });
+
+    it("sends no Authorization header for a blank token", async () => {
+        const { fn, calls } = fakeFetch(plainReply);
+        await createProvider({ ...baseConfig, token: "   " }, fn).chat({
+            messages: userMessages,
+            signal: new AbortController().signal
+        });
+        const headers = calls[0].init.headers as Record<string, string>;
+        expect(headers.Authorization).toBeUndefined();
+    });
+
     it("redacts the token in an HTTP error body", async () => {
         const { fn } = fakeFetch(() => new Response("bad key sk-secret here", { status: 401 }));
         const error = await createProvider({ ...baseConfig, token: "sk-secret" }, fn)

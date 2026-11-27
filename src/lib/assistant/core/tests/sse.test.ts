@@ -70,6 +70,18 @@ describe("mergeToolCallDeltas", () => {
         expect(acc.get(0)).toEqual({ id: "c1", name: "run", arguments: '{"sql":"x"}' });
     });
 
+    it("starts a new call when a delta without index brings a new id", () => {
+        const acc = new Map<number, ToolCall>();
+        mergeToolCallDeltas(acc, [{ id: "c1", function: { name: "run", arguments: "{}" } }]);
+        mergeToolCallDeltas(acc, [{ id: "c2", function: { name: "peek", arguments: "{}" } }]);
+        mergeToolCallDeltas(acc, [{ function: { name: "third", arguments: "{}" } }]);
+        expect([...acc.values()]).toEqual([
+            { id: "c1", name: "run", arguments: "{}" },
+            { id: "c2", name: "peek", arguments: "{}" },
+            { id: "", name: "third", arguments: "{}" }
+        ]);
+    });
+
     it("treats a missing index as 0", () => {
         const acc = new Map<number, ToolCall>();
         mergeToolCallDeltas(acc, [{ function: { name: "run", arguments: "{" } }]);
