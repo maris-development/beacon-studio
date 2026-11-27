@@ -70,7 +70,6 @@
             "cors": {
                 "ollama": "Avvia Ollama con la variabile {command}. Poi riavvia Ollama.",
                 "lmstudio": "In LM Studio, apri le impostazioni del server. Attiva \"Enable CORS\".",
-                "openrouter": "Controlla che il browser permetta richieste a {origin}.",
                 "custom": "Il server deve permettere richieste da {origin}. Aggiungi questa origine alle sue impostazioni CORS."
             }
         },

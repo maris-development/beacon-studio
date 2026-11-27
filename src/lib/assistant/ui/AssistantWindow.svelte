@@ -66,6 +66,7 @@
                             size="icon"
                             title={$assistantT("window.back")}
                             aria-label={$assistantT("window.back")}
+                            disabled={$assistantConfig.model.trim() === ""}
                             onclick={() => setView("chat")}
                         >
                             <ArrowLeftIcon size={16} />

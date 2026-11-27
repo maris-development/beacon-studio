@@ -85,9 +85,6 @@
         if (config.preset === "lmstudio") {
             return $assistantT("settings.test.cors.lmstudio");
         }
-        if (config.preset === "openrouter") {
-            return $assistantT("settings.test.cors.openrouter", { origin: here });
-        }
         return $assistantT("settings.test.cors.custom", { origin: here });
     });
 
@@ -199,6 +196,11 @@
         remember = value;
         const saved = getToken(config.baseUrl);
         if (saved === null) {
+            // A vault entry of another origin must not return after a reload.
+            if (!value) {
+                await clearToken();
+                tokenVersion++;
+            }
             return;
         }
         tokenFailed = false;
@@ -379,10 +381,10 @@
             <p class="note bad" role="status">{$assistantT("settings.token.failed")}</p>
         {/if}
         <p class="note">
-            {#if remember}
-                {$assistantT("settings.token.remembered")}
-            {:else if origin === null}
+            {#if origin === null}
                 {$assistantT("settings.token.invalidUrl")}
+            {:else if remember}
+                {$assistantT("settings.token.remembered")}
             {:else}
                 {$assistantT("settings.token.session", { origin })}
             {/if}
@@ -398,7 +400,7 @@
             <Button
                 variant="outline"
                 size="sm"
-                disabled={testing || config.baseUrl.trim() === ""}
+                disabled={testing || config.baseUrl.trim() === "" || config.model.trim() === ""}
                 onclick={runTest}
             >
                 {#if testing}
