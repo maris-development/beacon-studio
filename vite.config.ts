@@ -59,12 +59,24 @@ function telemetryFlag() {
     return { __TELEMETRY__: JSON.stringify(enabled) };
 }
 
+// A build has no assistant unless STUDIO_ASSISTANT=on.
+function assistantFlag() {
+    const enabled = (process.env.STUDIO_ASSISTANT ?? "").trim().toLowerCase() === "on";
+    console.log(`[beacon-studio] assistant: ${enabled ? "on" : "off"}`);
+    return { __ASSISTANT__: JSON.stringify(enabled) };
+}
+
 const brand = resolveBrand();
 console.log(`[beacon-studio] brand: ${brand.name}`);
 
 export default defineConfig({
     plugins: [brandPlugin(brand), tailwindcss(), sveltekit(), devtoolsJson()],
-    define: { ...buildInfo(), ...telemetryFlag(), __BRAND__: JSON.stringify(brand.name) },
+    define: {
+        ...buildInfo(),
+        ...telemetryFlag(),
+        ...assistantFlag(),
+        __BRAND__: JSON.stringify(brand.name)
+    },
     resolve: {
         extensions: [".mjs", ".js", ".ts", ".svelte", ".json"],
         dedupe: ["apache-arrow"]
