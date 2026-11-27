@@ -155,4 +155,10 @@
             }
         }
     }
+
+    @media (max-width: 767px) {
+        .input {
+            padding-bottom: calc(0.75rem + var(--font-size-xs) * 1.5);
+        }
+    }
 </style>
