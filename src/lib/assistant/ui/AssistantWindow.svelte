@@ -59,6 +59,7 @@
             class="panel"
             bind:this={panel}
             role="dialog"
+            data-assistant-panel
             aria-modal="false"
             tabindex="-1"
             aria-label={$assistantT("window.title")}

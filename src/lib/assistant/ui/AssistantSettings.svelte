@@ -234,7 +234,7 @@
             }
             report = result;
             if (result.problem === null && result.toolsWork === true) {
-                const dialog = document.activeElement?.closest("[role=dialog]") ?? null;
+                const dialog = document.activeElement?.closest("[data-assistant-panel]") ?? null;
                 const hadFocus = dialog !== null && dialog.contains(document.activeElement);
                 assistantWindow.update((state) => ({ ...state, view: "chat" }));
                 if (hadFocus) {
