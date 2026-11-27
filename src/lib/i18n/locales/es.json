@@ -199,7 +199,7 @@
             },
             "assistantEnabled": {
                 "label": "Beacon Assistant",
-                "description": "Muestra la ventana de chat del asistente. El asistente usa un modelo de IA que usted configura. Es un experimento."
+                "description": "Muestra la ventana de chat del asistente. El asistente usa un modelo de IA que configuras tú. Es un experimento."
             }
         }
     },
