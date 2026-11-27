@@ -1,0 +1,86 @@
+import type { Provider } from "./provider";
+import { ProviderError, type ToolDefinition } from "./types";
+
+export type ConnectionProblem = "network" | "unauthorized" | "notFound" | "server" | "noToolCall";
+
+export interface ConnectionReport {
+    reached: boolean;
+    /** Null when the server has no /models. */
+    modelFound: boolean | null;
+    /** Null when an earlier step failed. */
+    toolsWork: boolean | null;
+    problem: ConnectionProblem | null;
+}
+
+export const PROBE_TOOL: ToolDefinition = {
+    name: "report_ready",
+    description: "Report that the assistant is ready.",
+    parameters: { type: "object", properties: {} }
+};
+
+const PROBE_MESSAGE = "Call the report_ready tool.";
+
+function problemOf(error: ProviderError): ConnectionProblem | null {
+    if (error.kind === "network") {
+        return "network";
+    }
+    if (error.kind === "http") {
+        const status = error.status ?? 0;
+        if (status === 401 || status === 403) {
+            return "unauthorized";
+        }
+        if (status >= 500) {
+            return "server";
+        }
+    }
+    return null;
+}
+
+function failure(problem: ConnectionProblem, modelFound: boolean | null): ConnectionReport {
+    return { reached: problem !== "network", modelFound, toolsWork: null, problem };
+}
+
+/** Test the models list, then one chat call with a probe tool. */
+export async function testConnection(
+    provider: Provider,
+    model: string,
+    signal: AbortSignal
+): Promise<ConnectionReport> {
+    let modelFound: boolean | null = null;
+    try {
+        const models = await provider.listModels(signal);
+        modelFound = models.includes(model);
+    } catch (error) {
+        if (!(error instanceof ProviderError) || error.kind === "aborted") {
+            throw error;
+        }
+        const problem = problemOf(error);
+        if (problem) {
+            return failure(problem, null);
+        }
+        // Other errors of the list step leave the model unknown. The chat step decides.
+    }
+
+    try {
+        const result = await provider.chat({
+            messages: [{ role: "user", content: PROBE_MESSAGE }],
+            tools: [PROBE_TOOL],
+            signal
+        });
+        const called = (result.message.toolCalls ?? []).some(
+            (call) => call.name === PROBE_TOOL.name
+        );
+        if (called) {
+            return { reached: true, modelFound, toolsWork: true, problem: null };
+        }
+        return { reached: true, modelFound, toolsWork: false, problem: "noToolCall" };
+    } catch (error) {
+        if (!(error instanceof ProviderError) || error.kind === "aborted") {
+            throw error;
+        }
+        if (error.kind === "http" && error.status === 404) {
+            return failure("notFound", false);
+        }
+        return failure(problemOf(error) ?? "server", modelFound);
+    }
+}
