@@ -149,6 +149,7 @@ describe("testConnection", () => {
 
     it("reports notFound when the chat step returns 404", async () => {
         const provider = fake({
+            listModels: async () => ["other"],
             chat: async () => {
                 throw new ProviderError("http", "No model", 404);
             }
@@ -158,6 +159,109 @@ describe("testConnection", () => {
             problem: "notFound",
             modelFound: false,
             toolsWork: null
+        });
+    });
+
+    it("matches a model with the latest tag", async () => {
+        const provider = fake({ listModels: async () => ["llama3.1:latest"] });
+        const report = await testConnection(provider, "llama3.1", signal);
+        expect(report.modelFound).toBe(true);
+    });
+
+    it("matches a model with a case difference and spaces", async () => {
+        const provider = fake({ listModels: async () => ["Llama3.1:Latest"] });
+        const report = await testConnection(provider, " LLAMA3.1 ", signal);
+        expect(report.modelFound).toBe(true);
+    });
+
+    it("does not match another tag", async () => {
+        const provider = fake({ listModels: async () => ["llama3.1:70b"] });
+        const report = await testConnection(provider, "llama3.1", signal);
+        expect(report.modelFound).toBe(false);
+    });
+
+    it("keeps reached true when the chat step has a network error", async () => {
+        const provider = fake({
+            chat: async () => {
+                throw new ProviderError("network", "Network error");
+            }
+        });
+        expect(await testConnection(provider, MODEL, signal)).toEqual({
+            reached: true,
+            problem: "network",
+            modelFound: true,
+            toolsWork: null
+        });
+    });
+
+    it("reports server for a chat 4xx when the model was found", async () => {
+        const provider = fake({
+            chat: async () => {
+                throw new ProviderError("http", "Bad request", 400);
+            }
+        });
+        expect(await testConnection(provider, MODEL, signal)).toEqual({
+            reached: true,
+            problem: "server",
+            modelFound: true,
+            toolsWork: null
+        });
+    });
+
+    it("reports notFound for a chat 4xx when the model was missing", async () => {
+        const provider = fake({
+            listModels: async () => ["other"],
+            chat: async () => {
+                throw new ProviderError("http", "Bad request", 400);
+            }
+        });
+        expect(await testConnection(provider, MODEL, signal)).toEqual({
+            reached: true,
+            problem: "notFound",
+            modelFound: false,
+            toolsWork: null
+        });
+    });
+
+    it("keeps modelFound true when the chat step returns 404", async () => {
+        const provider = fake({
+            chat: async () => {
+                throw new ProviderError("http", "Not found", 404);
+            }
+        });
+        expect(await testConnection(provider, MODEL, signal)).toEqual({
+            reached: true,
+            problem: "notFound",
+            modelFound: true,
+            toolsWork: null
+        });
+    });
+
+    it("reports unauthorized when the chat step returns 401", async () => {
+        const provider = fake({
+            chat: async () => {
+                throw new ProviderError("http", "Denied", 401);
+            }
+        });
+        expect(await testConnection(provider, MODEL, signal)).toEqual({
+            reached: true,
+            problem: "unauthorized",
+            modelFound: true,
+            toolsWork: null
+        });
+    });
+
+    it("continues to the chat step after a parse error from /models", async () => {
+        const provider = fake({
+            listModels: async () => {
+                throw new ProviderError("parse", "Bad JSON");
+            }
+        });
+        expect(await testConnection(provider, MODEL, signal)).toEqual({
+            reached: true,
+            problem: null,
+            modelFound: null,
+            toolsWork: true
         });
     });
 

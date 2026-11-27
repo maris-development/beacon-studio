@@ -36,8 +36,12 @@ function problemOf(error: ProviderError): ConnectionProblem | null {
     return null;
 }
 
-function failure(problem: ConnectionProblem, modelFound: boolean | null): ConnectionReport {
-    return { reached: problem !== "network", modelFound, toolsWork: null, problem };
+function matchesModel(list: string[], model: string): boolean {
+    const wanted = model.trim().toLowerCase();
+    return list.some((item) => {
+        const name = item.trim().toLowerCase();
+        return name === wanted || name === `${wanted}:latest`;
+    });
 }
 
 /** Test the models list, then one chat call with a probe tool. */
@@ -46,13 +50,23 @@ export async function testConnection(
     model: string,
     signal: AbortSignal
 ): Promise<ConnectionReport> {
+    let reached = false;
     let modelFound: boolean | null = null;
+
+    function failure(problem: ConnectionProblem, found: boolean | null): ConnectionReport {
+        return { reached, modelFound: found, toolsWork: null, problem };
+    }
+
     try {
         const models = await provider.listModels(signal);
-        modelFound = models.includes(model);
+        reached = true;
+        modelFound = matchesModel(models, model);
     } catch (error) {
         if (!(error instanceof ProviderError) || error.kind === "aborted") {
             throw error;
+        }
+        if (error.kind === "http") {
+            reached = true;
         }
         const problem = problemOf(error);
         if (problem) {
@@ -67,20 +81,32 @@ export async function testConnection(
             tools: [PROBE_TOOL],
             signal
         });
+        reached = true;
         const called = (result.message.toolCalls ?? []).some(
             (call) => call.name === PROBE_TOOL.name
         );
         if (called) {
-            return { reached: true, modelFound, toolsWork: true, problem: null };
+            return { reached, modelFound, toolsWork: true, problem: null };
         }
-        return { reached: true, modelFound, toolsWork: false, problem: "noToolCall" };
+        return { reached, modelFound, toolsWork: false, problem: "noToolCall" };
     } catch (error) {
         if (!(error instanceof ProviderError) || error.kind === "aborted") {
             throw error;
         }
+        if (error.kind === "http") {
+            reached = true;
+        }
         if (error.kind === "http" && error.status === 404) {
+            return failure("notFound", modelFound === true);
+        }
+        const problem = problemOf(error);
+        if (problem) {
+            return failure(problem, modelFound);
+        }
+        // An unmapped error after a missing model most likely means the model does not exist.
+        if (modelFound === false) {
             return failure("notFound", false);
         }
-        return failure(problemOf(error) ?? "server", modelFound);
+        return failure("server", modelFound);
     }
 }
