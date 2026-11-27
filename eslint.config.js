@@ -103,6 +103,121 @@ export default ts.config(
             "no-restricted-syntax": ["error", ...NO_LITERAL_TOAST_TEXT]
         }
     },
+    // The assistant stays apart from Studio, see spec section 5.11.
+    // These two rules use the typescript-eslint variant, so the stores layer rule keeps its own.
+    {
+        files: ["src/**/*.{ts,svelte}"],
+        ignores: ["src/lib/assistant/**", "src/routes/+layout.svelte", "src/brands/**"],
+        rules: {
+            "@typescript-eslint/no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "@/assistant",
+                                "@/assistant/*",
+                                "$lib/assistant",
+                                "$lib/assistant/*"
+                            ],
+                            message:
+                                "Boundary violation (spec section 5.11): only src/routes/+layout.svelte imports the assistant, and only its index."
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    {
+        files: ["src/routes/+layout.svelte"],
+        rules: {
+            "@typescript-eslint/no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: ["@/assistant/*", "$lib/assistant/*"],
+                            message:
+                                "Boundary violation (spec section 5.11): the layout imports only the index of the assistant."
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    {
+        files: ["src/lib/assistant/core/**"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "**/host/*",
+                                "**/ui/*",
+                                "**/state/*",
+                                "@/services/*",
+                                "@/stores/*",
+                                "@/components/*",
+                                "@/telemetry/*",
+                                "$lib/services/*",
+                                "$lib/stores/*",
+                                "$lib/components/*",
+                                "$lib/telemetry/*"
+                            ],
+                            message:
+                                "Boundary violation (spec section 5.11): assistant/core is pure. It imports no host, ui, state, service, store, component or telemetry."
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    {
+        files: ["src/lib/assistant/state/**", "src/lib/assistant/ui/**"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "@/services/*",
+                                "@/telemetry/*",
+                                "@/stores/*",
+                                "!@/stores/settings",
+                                "@/components/*",
+                                "!@/components/ui",
+                                "!@/components/ui/*",
+                                "!@/components/buttons",
+                                "@/components/buttons/*",
+                                "!@/components/buttons/Button.svelte",
+                                "$lib/services/*",
+                                "$lib/telemetry/*",
+                                "$lib/stores/*",
+                                "!$lib/stores/settings",
+                                "$lib/components/*",
+                                "!$lib/components/ui",
+                                "!$lib/components/ui/*",
+                                "!$lib/components/buttons",
+                                "$lib/components/buttons/*",
+                                "!$lib/components/buttons/Button.svelte"
+                            ],
+                            message:
+                                "Boundary violation (spec section 5.11): assistant state and ui reach Studio only through stores/settings, components/ui and Button."
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    {
+        files: ["src/lib/assistant/**"],
+        rules: {
+            "no-console": "error"
+        }
+    },
     // The translation layer sits at the bottom. Every layer imports it, so it imports only the brand.
     {
         files: ["src/lib/i18n/**"],
