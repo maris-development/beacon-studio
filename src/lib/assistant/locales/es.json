@@ -11,6 +11,8 @@
     "chat": {
         "noProvider": "Configura primero un modelo en los ajustes del asistente.",
         "failed": "La solicitud ha fallado.",
+        "networkError": "Studio no puede conectar con el servidor del modelo. Revisa la URL base. Una regla del navegador (CORS) también puede bloquear la solicitud.",
+        "badReply": "El servidor del modelo envió una respuesta que Studio no puede leer.",
         "empty": "Haz una pregunta sobre tus datos.",
         "placeholder": "Escribe un mensaje",
         "send": "Enviar",

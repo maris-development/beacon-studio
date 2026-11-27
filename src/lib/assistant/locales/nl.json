@@ -11,6 +11,8 @@
     "chat": {
         "noProvider": "Stel eerst een model in bij de instellingen van de assistent.",
         "failed": "Het verzoek is mislukt.",
+        "networkError": "Studio kan de modelserver niet bereiken. Controleer de basis-URL. Een browserregel (CORS) kan het verzoek ook blokkeren.",
+        "badReply": "De modelserver stuurde een antwoord dat Studio niet kan lezen.",
         "empty": "Stel een vraag over je data.",
         "placeholder": "Typ een bericht",
         "send": "Verstuur",

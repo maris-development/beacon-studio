@@ -11,6 +11,8 @@
     "chat": {
         "noProvider": "Set a model in the assistant settings first.",
         "failed": "The request failed.",
+        "networkError": "Studio cannot reach the model server. Check the base URL. A browser rule (CORS) can also block the request.",
+        "badReply": "The model server sent a reply that Studio cannot read.",
         "empty": "Ask a question about your data.",
         "placeholder": "Type a message",
         "send": "Send",

@@ -83,7 +83,13 @@ export class AssistantChat {
                 reply.state = "stopped";
             } else if (error instanceof ProviderError) {
                 reply.state = "failed";
-                reply.error = { text: error.message };
+                if (error.kind === "network") {
+                    reply.error = { key: "chat.networkError" };
+                } else if (error.kind === "parse") {
+                    reply.error = { key: "chat.badReply" };
+                } else {
+                    reply.error = { text: error.message };
+                }
             } else {
                 reply.state = "failed";
                 reply.error = { key: "chat.failed" };

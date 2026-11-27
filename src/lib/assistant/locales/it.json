@@ -11,6 +11,8 @@
     "chat": {
         "noProvider": "Imposta prima un modello nelle impostazioni dell'assistente.",
         "failed": "La richiesta non è riuscita.",
+        "networkError": "Studio non riesce a raggiungere il server del modello. Controlla l'URL di base. Anche una regola del browser (CORS) può bloccare la richiesta.",
+        "badReply": "Il server del modello ha inviato una risposta che Studio non riesce a leggere.",
         "empty": "Fai una domanda sui tuoi dati.",
         "placeholder": "Scrivi un messaggio",
         "send": "Invia",

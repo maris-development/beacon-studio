@@ -6,12 +6,14 @@
 </script>
 
 <div class="message" class:user={message.role === "user"} data-state={message.state}>
-    <div class="bubble">
-        <span class="text">{message.text}</span>
-        {#if message.state === "streaming" && message.text === ""}
-            <span class="typing" aria-hidden="true">...</span>
-        {/if}
-    </div>
+    {#if message.text !== "" || message.state !== "failed"}
+        <div class="bubble">
+            <span class="text">{message.text}</span>
+            {#if message.state === "streaming" && message.text === ""}
+                <span class="typing" aria-hidden="true">...</span>
+            {/if}
+        </div>
+    {/if}
     {#if message.state === "stopped"}
         <p class="note">{$assistantT("chat.stopped")}</p>
     {/if}

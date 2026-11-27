@@ -100,6 +100,27 @@ describe("AssistantChat", () => {
         expect(JSON.stringify(chat.messages)).not.toContain("sk-secret");
     });
 
+    it("gives a catalog key for a network error", async () => {
+        const chat = makeChat(
+            fakeProvider(async () => {
+                throw new ProviderError("network", "Failed to fetch");
+            })
+        );
+        await chat.send("hi");
+        expect(chat.messages[1].state).toBe("failed");
+        expect(chat.messages[1].error).toEqual({ key: "chat.networkError" });
+    });
+
+    it("gives a catalog key for a parse error", async () => {
+        const chat = makeChat(
+            fakeProvider(async () => {
+                throw new ProviderError("parse", "The response is not valid JSON.");
+            })
+        );
+        await chat.send("hi");
+        expect(chat.messages[1].error).toEqual({ key: "chat.badReply" });
+    });
+
     it("does not reject when the provider throws", async () => {
         const chat = makeChat(
             fakeProvider(async () => {
