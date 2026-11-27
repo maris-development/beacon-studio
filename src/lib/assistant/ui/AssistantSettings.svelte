@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import Button from "@/components/buttons/Button.svelte";
     import { Checkbox } from "@/components/ui/checkbox";
     import { InfoTip } from "@/components/ui/info-tip";
@@ -234,7 +234,13 @@
             }
             report = result;
             if (result.problem === null && result.toolsWork === true) {
+                const dialog = document.activeElement?.closest("[role=dialog]") ?? null;
+                const hadFocus = dialog !== null && dialog.contains(document.activeElement);
                 assistantWindow.update((state) => ({ ...state, view: "chat" }));
+                if (hadFocus) {
+                    await tick();
+                    dialog?.querySelector("textarea")?.focus();
+                }
             }
         } catch {
             if (own.signal.aborted) {
