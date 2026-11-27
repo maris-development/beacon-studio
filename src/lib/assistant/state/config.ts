@@ -84,7 +84,18 @@ export function normalizeConfig(raw: unknown): AssistantConfig {
     return config;
 }
 
-const store = persisted<unknown>(STORAGE_KEY, DEFAULT_CONFIG);
+// persisted parses without a guard, so a corrupt value would throw on every read.
+function safeParse(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
+
+const store = persisted<unknown>(STORAGE_KEY, DEFAULT_CONFIG, {
+    serializer: { parse: safeParse, stringify: JSON.stringify }
+});
 
 export const assistantConfig: Readable<AssistantConfig> = derived(store, ($raw) =>
     normalizeConfig($raw)

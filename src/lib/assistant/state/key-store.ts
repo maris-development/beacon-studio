@@ -14,11 +14,28 @@ type StoredEntry = { iv: Uint8Array; ciphertext: ArrayBuffer };
 
 function originOf(baseUrl: string): string | null {
     try {
-        return new URL(baseUrl.trim()).origin;
+        const url = new URL(baseUrl.trim());
+        // Other schemes give the origin "null", which would match every such URL.
+        if (url.protocol !== "http:" && url.protocol !== "https:") {
+            return null;
+        }
+        return url.origin;
     } catch {
         return null;
     }
 }
+
+// Every vault change runs in this chain, so a later clear always wins over an earlier save.
+let queue: Promise<unknown> = Promise.resolve();
+
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+    const next = queue.then(fn, fn);
+    queue = next.catch(() => undefined);
+    return next;
+}
+
+// A clear raises the counter, so a restore that started earlier can tell.
+let clearCount = 0;
 
 function vaultAvailable(): boolean {
     return typeof indexedDB !== "undefined" && !!globalThis.crypto?.subtle;
@@ -145,20 +162,27 @@ async function loadRemembered(): Promise<TokenRecord | null> {
             if (!entry || !key) {
                 return null;
             }
-            const plain = await crypto.subtle.decrypt(
-                {
-                    name: "AES-GCM",
-                    iv: entry.iv as BufferSource,
-                    additionalData: BOUND as BufferSource
-                },
-                key,
-                entry.ciphertext
-            );
-            const data: unknown = JSON.parse(new TextDecoder().decode(plain));
-            const { origin, token } = (data ?? {}) as Record<string, unknown>;
-            if (typeof origin === "string" && typeof token === "string") {
-                return { origin, token };
+            try {
+                const plain = await crypto.subtle.decrypt(
+                    {
+                        name: "AES-GCM",
+                        iv: entry.iv as BufferSource,
+                        additionalData: BOUND as BufferSource
+                    },
+                    key,
+                    entry.ciphertext
+                );
+                const data: unknown = JSON.parse(new TextDecoder().decode(plain));
+                const { origin, token } = (data ?? {}) as Record<string, unknown>;
+                if (typeof origin === "string" && typeof token === "string") {
+                    return { origin, token };
+                }
+            } catch {
+                // An entry that does not decrypt is dropped below.
             }
+            const drop = db.transaction(STORE, "readwrite");
+            drop.objectStore(STORE).delete(ENTRY_ID);
+            await done(drop);
             return null;
         });
     } catch {
@@ -166,7 +190,7 @@ async function loadRemembered(): Promise<TokenRecord | null> {
     }
 }
 
-async function forgetRemembered(): Promise<void> {
+async function forgetNow(): Promise<void> {
     if (!vaultAvailable()) {
         return;
     }
@@ -206,45 +230,57 @@ export async function setToken(baseUrl: string, token: string, remember: boolean
     const record: TokenRecord = { origin, token: value };
     writeSession(record);
     if (!remember) {
-        await forgetRemembered();
+        await serial(forgetNow);
         return;
     }
     if (vaultAvailable()) {
-        try {
-            await saveRemembered(record);
-        } catch {
-            // The session copy stays. The token is then not remembered.
-        }
+        await serial(async () => {
+            try {
+                await saveRemembered(record);
+            } catch {
+                // The session copy stays. An older entry must not outlive this save.
+                await forgetNow();
+            }
+        });
     }
 }
 
 export async function clearToken(): Promise<void> {
+    clearCount++;
     removeSession();
-    await forgetRemembered();
+    await serial(forgetNow);
 }
 
 export async function restoreToken(): Promise<void> {
     if (readSession() !== null || !vaultAvailable()) {
         return;
     }
-    const record = await loadRemembered();
-    if (record !== null && readSession() === null) {
-        writeSession(record);
-    }
+    const startCount = clearCount;
+    await serial(async () => {
+        if (readSession() !== null || clearCount !== startCount) {
+            return;
+        }
+        const record = await loadRemembered();
+        if (record !== null && readSession() === null && clearCount === startCount) {
+            writeSession(record);
+        }
+    });
 }
 
 export async function isRemembered(): Promise<boolean> {
     if (!vaultAvailable()) {
         return false;
     }
-    try {
-        return await withDb(async (db) => {
-            const count = await wrap<number>(
-                db.transaction(STORE).objectStore(STORE).count(ENTRY_ID)
-            );
-            return count > 0;
-        });
-    } catch {
-        return false;
-    }
+    return await serial(async () => {
+        try {
+            return await withDb(async (db) => {
+                const count = await wrap<number>(
+                    db.transaction(STORE).objectStore(STORE).count(ENTRY_ID)
+                );
+                return count > 0;
+            });
+        } catch {
+            return false;
+        }
+    });
 }

@@ -44,6 +44,14 @@ describe("assistantConfig", () => {
         vi.resetModules();
     });
 
+    it("falls back to defaults for corrupt storage", async () => {
+        localStorage.setItem("beacon-studio.assistant", "{bad");
+        const mod = await import("../config");
+        expect(get(mod.assistantConfig)).toEqual(DEFAULT_CONFIG);
+        mod.updateConfig({ model: "m" });
+        expect(get(mod.assistantConfig)).toEqual({ ...DEFAULT_CONFIG, model: "m" });
+    });
+
     it("yields a normalized value and merges a patch", async () => {
         localStorage.setItem(
             "beacon-studio.assistant",

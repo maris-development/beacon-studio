@@ -73,9 +73,92 @@ describe("key-store", () => {
         expect(await store.isRemembered()).toBe(true);
         const records = await readAll("vault");
         expect(records.length).toBeGreaterThan(0);
+        let keys = 0;
+        let entries = 0;
         for (const record of records) {
-            expect(JSON.stringify(record)).not.toContain("t-s3cret-token");
+            if (record instanceof CryptoKey) {
+                keys++;
+                expect(record.extractable).toBe(false);
+                continue;
+            }
+            entries++;
+            const fields = Object.values(record as Record<string, unknown>);
+            expect(fields.length).toBeGreaterThan(0);
+            for (const field of fields) {
+                if (field instanceof ArrayBuffer || ArrayBuffer.isView(field)) {
+                    const bytes =
+                        field instanceof ArrayBuffer
+                            ? new Uint8Array(field)
+                            : new Uint8Array(field.buffer, field.byteOffset, field.byteLength);
+                    expect(new TextDecoder().decode(bytes)).not.toContain("t-s3cret-token");
+                } else {
+                    expect(JSON.stringify(field)).not.toContain("t-s3cret-token");
+                }
+            }
         }
+        expect(keys).toBe(1);
+        expect(entries).toBe(1);
+    });
+
+    it("does not bring back a token cleared during a save", async () => {
+        const store = await load();
+        const saving = store.setToken(URL_A, "t", true);
+        await store.clearToken();
+        await saving;
+        expect(store.getToken(URL_A)).toBeNull();
+        expect(await store.isRemembered()).toBe(false);
+    });
+
+    it("does not bring back a token cleared during a restore", async () => {
+        const store = await load();
+        await store.setToken(URL_A, "t", true);
+        sessionStorage.clear();
+        const fresh = await load();
+        const restoring = fresh.restoreToken();
+        await fresh.clearToken();
+        await restoring;
+        expect(fresh.getToken(URL_A)).toBeNull();
+        expect(await fresh.isRemembered()).toBe(false);
+    });
+
+    it("drops a vault entry that does not decrypt", async () => {
+        const store = await load();
+        await store.setToken(URL_A, "t", true);
+        const db = await request(indexedDB.open(DB_NAME));
+        try {
+            const tx = db.transaction("vault", "readwrite");
+            const os = tx.objectStore("vault");
+            const entry = (await request(os.get("token"))) as { ciphertext: ArrayBuffer };
+            const bytes = new Uint8Array(entry.ciphertext);
+            bytes[0] ^= 1;
+            os.put({ ...entry, ciphertext: bytes.buffer }, "token");
+            await new Promise((resolve) => (tx.oncomplete = resolve));
+        } finally {
+            db.close();
+        }
+        sessionStorage.clear();
+        const fresh = await load();
+        await expect(fresh.restoreToken()).resolves.toBeUndefined();
+        expect(fresh.getToken(URL_A)).toBeNull();
+        expect(await fresh.isRemembered()).toBe(false);
+    });
+
+    it("treats a non-http scheme as an unparseable URL", async () => {
+        const store = await load();
+        await expect(store.setToken("foo:x", "t", false)).rejects.toThrow();
+        await store.setToken(URL_A, "t", false);
+        expect(store.getToken("foo:x")).toBeNull();
+        expect(store.getToken("data:text/plain,a")).toBeNull();
+    });
+
+    it("forgets an older vault entry when the save fails", async () => {
+        const store = await load();
+        await store.setToken(URL_A, "old", true);
+        const spy = vi.spyOn(crypto.subtle, "encrypt").mockRejectedValue(new Error("x"));
+        await store.setToken("http://other:1/v1", "new", true);
+        spy.mockRestore();
+        expect(store.getToken("http://other:1/v1")).toBe("new");
+        expect(await store.isRemembered()).toBe(false);
     });
 
     it("restores a remembered token into a new session", async () => {
