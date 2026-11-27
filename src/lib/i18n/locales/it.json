@@ -97,7 +97,8 @@
             "map": "Mappa",
             "system": "Sistema",
             "plot": "Grafico",
-            "telemetry": "Telemetria"
+            "telemetry": "Telemetria",
+            "experimental": "Sperimentale"
         },
         "unit": {
             "millionCells": "milioni di celle",
@@ -195,6 +196,10 @@
             "adminFeatures": {
                 "label": "Mostra funzioni di amministrazione",
                 "description": "Mostra le pagine e le azioni di amministrazione, per esempio il caricamento di dataset. Un'azione di amministrazione chiede il nome utente e la password dell'amministratore del nodo Beacon."
+            },
+            "assistantEnabled": {
+                "label": "Beacon Assistant",
+                "description": "Mostra la finestra di chat dell'assistente. L'assistente usa un modello di IA che configuri tu. È un esperimento."
             }
         }
     },

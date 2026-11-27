@@ -97,7 +97,8 @@
             "map": "Kaart",
             "system": "Systeem",
             "plot": "Plot",
-            "telemetry": "Telemetrie"
+            "telemetry": "Telemetrie",
+            "experimental": "Experimenteel"
         },
         "unit": {
             "millionCells": "miljoen cellen",
@@ -195,6 +196,10 @@
             "adminFeatures": {
                 "label": "Beheerfuncties tonen",
                 "description": "Toont de beheerpagina's en de beheeracties, bijvoorbeeld het uploaden van datasets. Een beheeractie vraagt om de gebruikersnaam en het wachtwoord van de beheerder van de Beacon-node."
+            },
+            "assistantEnabled": {
+                "label": "Beacon Assistant",
+                "description": "Toont het chatvenster van de assistent. De assistent gebruikt een AI-model dat je zelf instelt. Het is een experiment."
             }
         }
     },

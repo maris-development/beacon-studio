@@ -101,9 +101,11 @@
 
 <Toasts />
 
-{#if assistant}
+{#if assistant && $settings.assistantEnabled}
     {#await assistant then mod}
         <mod.AssistantWindow />
+    {:catch}
+        <!-- A failed chunk load shows no window. -->
     {/await}
 {/if}
 

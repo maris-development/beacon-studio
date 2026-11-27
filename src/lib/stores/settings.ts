@@ -22,7 +22,7 @@
 
 import { derived, get, type Readable } from "svelte/store";
 import { persisted } from "svelte-local-storage-store";
-import { TELEMETRY_BUILD_ENABLED } from "@/build-info";
+import { ASSISTANT_BUILD_ENABLED, TELEMETRY_BUILD_ENABLED } from "@/build-info";
 import { AUTO_LANGUAGE, SUPPORTED_LOCALES, type MessageKey } from "@/i18n";
 
 /** The localStorage key of the settings object. The inline script in `app.html` reads it too. */
@@ -93,6 +93,10 @@ export interface BeaconStudioSettings {
     telemetryQueryDetails: boolean;
     /** Adds `console.log` to the reported console output. Off by default: it is noisy, and a log line can hold a query. */
     telemetryConsoleLog: boolean;
+
+    // -- experimental ---------------------------------------------------------
+    /** Shows the chat window of the assistant. Only a build with the assistant flag has the window. */
+    assistantEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: BeaconStudioSettings = {
@@ -122,7 +126,9 @@ export const DEFAULT_SETTINGS: BeaconStudioSettings = {
 
     telemetryEnabled: true,
     telemetryQueryDetails: true,
-    telemetryConsoleLog: false
+    telemetryConsoleLog: false,
+
+    assistantEnabled: true
 };
 
 /** The keys of one settings object. */
@@ -136,7 +142,8 @@ export type SettingGroup =
     | "map"
     | "system"
     | "plot"
-    | "telemetry";
+    | "telemetry"
+    | "experimental";
 
 /** The page shows `settings.field.<key>.label` and `.description` for each definition. */
 interface BaseDefinition {
@@ -347,12 +354,19 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
         key: "telemetryConsoleLog",
         group: "telemetry",
         type: "boolean"
+    },
+    {
+        key: "assistantEnabled",
+        group: "experimental",
+        type: "boolean"
     }
 ];
 
-/** The definitions that the settings page shows. A build without telemetry hides that group. */
+/** The definitions that the settings page shows. A build without a flag hides its group. */
 export const VISIBLE_SETTING_DEFINITIONS: SettingDefinition[] = SETTING_DEFINITIONS.filter(
-    (definition) => TELEMETRY_BUILD_ENABLED || definition.group !== "telemetry"
+    (definition) =>
+        (TELEMETRY_BUILD_ENABLED || definition.group !== "telemetry") &&
+        (ASSISTANT_BUILD_ENABLED || definition.group !== "experimental")
 );
 
 /** The definition of one key, or undefined for an unknown key. */

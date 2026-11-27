@@ -1,5 +1,40 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { SETTING_DEFINITIONS, THEME_SETTINGS, getSettings, setSetting } from "../settings";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    DEFAULT_SETTINGS,
+    SETTING_DEFINITIONS,
+    THEME_SETTINGS,
+    getSettings,
+    setSetting
+} from "../settings";
+
+describe("assistantEnabled setting", () => {
+    afterEach(() => {
+        vi.doUnmock("@/build-info");
+        vi.resetModules();
+    });
+
+    async function visibleGroups(assistantFlag: boolean): Promise<string[]> {
+        vi.resetModules();
+        vi.doMock("@/build-info", async () => ({
+            ...(await vi.importActual<typeof import("@/build-info")>("@/build-info")),
+            ASSISTANT_BUILD_ENABLED: assistantFlag
+        }));
+        const module = await import("../settings");
+        return module.VISIBLE_SETTING_DEFINITIONS.map((d) => d.group);
+    }
+
+    it("defaults to true", () => {
+        expect(DEFAULT_SETTINGS.assistantEnabled).toBe(true);
+    });
+
+    it("hides the experimental group without the assistant build flag", async () => {
+        expect((await visibleGroups(false)).includes("experimental")).toBe(false);
+    });
+
+    it("shows the experimental group with the assistant build flag", async () => {
+        expect((await visibleGroups(true)).includes("experimental")).toBe(true);
+    });
+});
 
 describe("adminFeatures setting", () => {
     beforeEach(() => {

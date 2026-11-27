@@ -97,7 +97,8 @@
             "map": "Map",
             "system": "System",
             "plot": "Plot",
-            "telemetry": "Telemetry"
+            "telemetry": "Telemetry",
+            "experimental": "Experimental"
         },
         "unit": {
             "millionCells": "million cells",
@@ -195,6 +196,10 @@
             "adminFeatures": {
                 "label": "Show admin features",
                 "description": "Shows the admin pages and the admin actions, for example dataset upload. An admin action asks for the admin username and password of the Beacon node."
+            },
+            "assistantEnabled": {
+                "label": "Beacon Assistant",
+                "description": "Show the chat window of the assistant. The assistant uses an AI model that you configure. It is an experiment."
             }
         }
     },
