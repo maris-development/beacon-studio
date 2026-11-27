@@ -136,7 +136,13 @@ export function registerModuleCatalog<C extends object>(
     prefix: string,
     catalogs: { en: C } & { [Code in Exclude<LocaleCode, "en">]?: DeepPartial<C> }
 ): ModuleTranslator<CatalogKey<C>> {
+    // addMessages deep-merges, so a Studio prefix would overwrite Studio text.
+    if (!prefix || prefix in en) {
+        throw new Error(`Invalid module catalog prefix: "${prefix}"`);
+    }
+
     for (const [code, catalog] of Object.entries(catalogs)) {
+        if (!catalog) continue;
         addMessages(code, { [prefix]: catalog as LocaleDictionary });
     }
 

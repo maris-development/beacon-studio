@@ -35,6 +35,22 @@ describe("registerModuleCatalog", () => {
         expect(mod.translate("bye")).toBe("Bye");
     });
 
+    it("rejects a prefix that a Studio key uses", () => {
+        const before = translate("settings.resetAll");
+
+        expect(() => registerModuleCatalog("settings", { en: { x: "y" } })).toThrow(Error);
+        expect(() => registerModuleCatalog("", { en: { x: "y" } })).toThrow(Error);
+        expect(translate("settings.resetAll")).toBe(before);
+    });
+
+    it("skips a locale with no catalog", () => {
+        const mod = registerModuleCatalog("testmod5", { en: { hi: "Hi" }, nl: undefined });
+
+        setLanguage("nl");
+
+        expect(mod.translate("hi")).toBe("Hi");
+    });
+
     it("does not change Studio keys", () => {
         const before = translate("settings.resetAll");
 
