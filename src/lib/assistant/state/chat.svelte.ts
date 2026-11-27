@@ -110,14 +110,15 @@ export class AssistantChat {
 
     private history(): ChatMessage[] {
         const result: ChatMessage[] = [];
-        for (const message of this.messages) {
-            if (message.state === "failed") {
+        // Messages come in question and reply pairs. A pair without a usable reply is dropped.
+        for (let index = 0; index + 1 < this.messages.length; index += 2) {
+            const question = this.messages[index];
+            const reply = this.messages[index + 1];
+            if (reply.state === "failed" || reply.text === "") {
                 continue;
             }
-            if (message.role === "assistant" && message.text === "") {
-                continue;
-            }
-            result.push({ role: message.role, content: message.text });
+            result.push({ role: "user", content: question.text });
+            result.push({ role: "assistant", content: reply.text });
         }
         return result;
     }

@@ -46,14 +46,17 @@ describe("AssistantChat", () => {
     });
 
     it("streams text into the last message", async () => {
-        const chat = makeChat(
+        let seen = "";
+        const chat: AssistantChat = makeChat(
             fakeProvider(async (req) => {
                 req.onText?.("Hel");
+                seen = chat.messages[1].text;
                 req.onText?.("lo");
-                return done("Hello");
+                return done("");
             })
         );
         await chat.send("hi");
+        expect(seen).toBe("Hel");
         expect(chat.messages[1].text).toBe("Hello");
         expect(chat.messages[1].state).toBe("done");
         expect(chat.busy).toBe(false);
@@ -122,7 +125,26 @@ describe("AssistantChat", () => {
         );
         await chat.send("q1");
         await chat.send("q2");
-        expect(requests[1].messages.map((m) => m.content)).toEqual(["SYS", "q1", "q2"]);
+        expect(requests[1].messages.map((m) => m.content)).toEqual(["SYS", "q2"]);
+    });
+
+    it("skips a question whose reply was stopped with empty text", async () => {
+        const requests: ChatRequest[] = [];
+        let first = true;
+        const chat = makeChat(
+            fakeProvider((req) => {
+                if (first) {
+                    first = false;
+                    return waitAbort(req);
+                }
+                return Promise.resolve(done("ok"));
+            }, requests)
+        );
+        const pending = chat.send("q1");
+        chat.stop();
+        await pending;
+        await chat.send("q2");
+        expect(requests[1].messages.map((m) => m.content)).toEqual(["SYS", "q2"]);
     });
 
     it("refuses to send without a provider", async () => {
