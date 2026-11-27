@@ -1,5 +1,9 @@
 {
     "window": {
         "open": "Open de assistent"
+    },
+    "chat": {
+        "noProvider": "Stel eerst een model in bij de instellingen van de assistent.",
+        "failed": "Het verzoek is mislukt."
     }
 }

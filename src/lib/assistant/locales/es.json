@@ -1,5 +1,9 @@
 {
     "window": {
         "open": "Abrir el asistente"
+    },
+    "chat": {
+        "noProvider": "Configura primero un modelo en los ajustes del asistente.",
+        "failed": "La solicitud ha fallado."
     }
 }

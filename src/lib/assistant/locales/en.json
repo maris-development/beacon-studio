@@ -1,5 +1,9 @@
 {
     "window": {
         "open": "Open the assistant"
+    },
+    "chat": {
+        "noProvider": "Set a model in the assistant settings first.",
+        "failed": "The request failed."
     }
 }
