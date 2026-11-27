@@ -39,6 +39,25 @@
         assistantWindow.update((state) => ({ ...state, view }));
     }
 
+    let previousView: "chat" | "settings" | null = null;
+
+    // Focus the input when the view returns to chat, unless focus sits elsewhere on the page.
+    $effect(() => {
+        const view = $assistantWindow.view;
+        const wasSettings = previousView === "settings";
+        previousView = view;
+        if (view !== "chat" || !wasSettings) {
+            return;
+        }
+        void tick().then(() => {
+            const active = document.activeElement;
+            if (active && active !== document.body && !panel?.contains(active)) {
+                return;
+            }
+            panel?.querySelector("textarea")?.focus();
+        });
+    });
+
     function onKeydown(event: KeyboardEvent) {
         if (event.key === "Escape" && !event.defaultPrevented) {
             event.stopPropagation();
