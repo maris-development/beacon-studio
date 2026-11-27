@@ -18,5 +18,89 @@
         "stopped": "Detenido",
         "you": "Tú",
         "assistant": "Asistente"
+    },
+    "settings": {
+        "info": "Más información",
+        "preset": {
+            "label": "Proveedor",
+            "ollama": "Ollama",
+            "lmstudio": "LM Studio",
+            "openrouter": "OpenRouter",
+            "custom": "Personalizado"
+        },
+        "baseUrl": {
+            "label": "URL base",
+            "placeholder": "https://host/v1"
+        },
+        "model": {
+            "label": "Modelo",
+            "placeholder": "Id del modelo",
+            "load": "Cargar modelos",
+            "loading": "Cargando modelos",
+            "pick": "Elige un modelo",
+            "empty": "El servidor no lista modelos.",
+            "failed": "Studio no pudo cargar los modelos. Revisa la URL base y el token."
+        },
+        "token": {
+            "label": "Token",
+            "placeholder": "Token (opcional)",
+            "save": "Guardar token",
+            "remove": "Quitar",
+            "saved": "Hay un token guardado.",
+            "failed": "Studio no pudo guardar el token. Revisa la URL base.",
+            "invalidUrl": "Introduce una URL base http o https válida.",
+            "session": "Studio guarda el token en esta pestaña del navegador. Studio lo envía solo a {origin}.",
+            "remembered": "Studio guarda el token cifrado en este navegador.",
+            "remember": "Recordar en este dispositivo"
+        },
+        "test": {
+            "button": "Probar la conexión",
+            "running": "Probando",
+            "failed": "La prueba no terminó.",
+            "reached": "El servidor responde",
+            "modelFound": "El modelo existe",
+            "toolsWork": "El modelo llama a herramientas",
+            "problem": {
+                "network": "Studio no alcanza el servidor. Una regla del navegador (CORS) puede bloquear la solicitud.",
+                "unauthorized": "El servidor rechaza el token.",
+                "notFound": "El servidor no conoce este modelo ni esta dirección.",
+                "server": "El servidor devolvió un error.",
+                "noToolCall": "El modelo no llamó a la herramienta de prueba. Elige un modelo que admita herramientas."
+            },
+            "cors": {
+                "ollama": "Inicia Ollama con la variable {command}. Después reinicia Ollama.",
+                "lmstudio": "En LM Studio, abre los ajustes del servidor. Activa \"Enable CORS\".",
+                "openrouter": "Comprueba que el navegador permite solicitudes a {origin}.",
+                "custom": "El servidor debe permitir solicitudes desde {origin}. Añade este origen a sus ajustes de CORS."
+            }
+        },
+        "permissions": {
+            "title": "Permisos",
+            "descriptions": {
+                "label": "Enviar al modelo las descripciones de tablas y columnas",
+                "info": "Desactivado: el modelo recibe solo nombres y tipos."
+            },
+            "statistics": {
+                "label": "Enviar al modelo estadísticas de columnas (mín., máx., nulos)",
+                "info": "Desactivado: una vista previa da solo el número de filas y los nombres de columnas. El modelo no puede listar valores de columnas."
+            },
+            "rows": {
+                "label": "Enviar al modelo filas de vista previa (máx. 20)",
+                "info": "Desactivado: el modelo no recibe valores de filas."
+            },
+            "sql": {
+                "label": "Permitir que el modelo escriba SQL en un bloque SQL",
+                "info": "Desactivado: el modelo no tiene herramienta para fijar SQL."
+            },
+            "ownLanguage": {
+                "label": "Responder en mi idioma ({language})",
+                "info": "Desactivado: el modelo responde en inglés.",
+                "hint": "Los modelos pequeños pueden dar peores respuestas y llamadas a herramientas en otros idiomas que no sean inglés."
+            }
+        },
+        "stream": {
+            "label": "Transmitir respuestas",
+            "info": "Desactívalo para un proveedor con un flujo roto. La respuesta llega entonces de una vez."
+        }
     }
 }

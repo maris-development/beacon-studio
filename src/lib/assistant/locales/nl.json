@@ -18,5 +18,89 @@
         "stopped": "Gestopt",
         "you": "Jij",
         "assistant": "Assistent"
+    },
+    "settings": {
+        "info": "Meer informatie",
+        "preset": {
+            "label": "Aanbieder",
+            "ollama": "Ollama",
+            "lmstudio": "LM Studio",
+            "openrouter": "OpenRouter",
+            "custom": "Eigen"
+        },
+        "baseUrl": {
+            "label": "Basis-URL",
+            "placeholder": "https://host/v1"
+        },
+        "model": {
+            "label": "Model",
+            "placeholder": "Model-id",
+            "load": "Modellen laden",
+            "loading": "Modellen laden",
+            "pick": "Kies een model",
+            "empty": "De server geeft geen modellen.",
+            "failed": "Studio kon de modellen niet laden. Controleer de basis-URL en het token."
+        },
+        "token": {
+            "label": "Token",
+            "placeholder": "Token (optioneel)",
+            "save": "Token bewaren",
+            "remove": "Verwijderen",
+            "saved": "Er is een token bewaard.",
+            "failed": "Studio kon het token niet bewaren. Controleer de basis-URL.",
+            "invalidUrl": "Voer een geldige http- of https-basis-URL in.",
+            "session": "Studio bewaart het token in dit browsertabblad. Studio stuurt het alleen naar {origin}.",
+            "remembered": "Studio bewaart het token versleuteld in deze browser.",
+            "remember": "Onthouden op dit apparaat"
+        },
+        "test": {
+            "button": "Verbinding testen",
+            "running": "Bezig met testen",
+            "failed": "De test is niet afgerond.",
+            "reached": "De server antwoordt",
+            "modelFound": "Het model bestaat",
+            "toolsWork": "Het model roept tools aan",
+            "problem": {
+                "network": "Studio bereikt de server niet. Een browserregel (CORS) kan het verzoek blokkeren.",
+                "unauthorized": "De server weigert het token.",
+                "notFound": "De server kent dit model of dit adres niet.",
+                "server": "De server gaf een fout terug.",
+                "noToolCall": "Het model riep de testtool niet aan. Kies een model dat tools ondersteunt."
+            },
+            "cors": {
+                "ollama": "Start Ollama met de variabele {command}. Start Ollama daarna opnieuw.",
+                "lmstudio": "Open in LM Studio de serverinstellingen. Zet \"Enable CORS\" aan.",
+                "openrouter": "Controleer of de browser verzoeken naar {origin} toestaat.",
+                "custom": "De server moet verzoeken van {origin} toestaan. Voeg deze origin toe aan de CORS-instellingen."
+            }
+        },
+        "permissions": {
+            "title": "Rechten",
+            "descriptions": {
+                "label": "Stuur tabel- en kolombeschrijvingen naar het model",
+                "info": "Uit: het model krijgt alleen namen en types."
+            },
+            "statistics": {
+                "label": "Stuur kolomstatistieken (min, max, aantal lege waarden) naar het model",
+                "info": "Uit: een voorbeeld geeft alleen het aantal rijen en de kolomnamen. Het model kan geen kolomwaarden opvragen."
+            },
+            "rows": {
+                "label": "Stuur voorbeeldrijen naar het model (max 20)",
+                "info": "Uit: het model krijgt geen rijwaarden."
+            },
+            "sql": {
+                "label": "Laat het model SQL schrijven in een SQL-blok",
+                "info": "Uit: het model heeft geen tool om SQL in te stellen."
+            },
+            "ownLanguage": {
+                "label": "Antwoord in mijn taal ({language})",
+                "info": "Uit: het model antwoordt in het Engels.",
+                "hint": "Kleine modellen geven in andere talen dan Engels slechtere antwoorden en toolaanroepen."
+            }
+        },
+        "stream": {
+            "label": "Antwoorden streamen",
+            "info": "Zet dit uit voor een aanbieder met een kapotte stream. Het antwoord komt dan in één keer."
+        }
     }
 }

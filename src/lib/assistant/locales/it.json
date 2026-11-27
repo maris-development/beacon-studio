@@ -18,5 +18,89 @@
         "stopped": "Interrotto",
         "you": "Tu",
         "assistant": "Assistente"
+    },
+    "settings": {
+        "info": "Maggiori informazioni",
+        "preset": {
+            "label": "Provider",
+            "ollama": "Ollama",
+            "lmstudio": "LM Studio",
+            "openrouter": "OpenRouter",
+            "custom": "Personalizzato"
+        },
+        "baseUrl": {
+            "label": "URL di base",
+            "placeholder": "https://host/v1"
+        },
+        "model": {
+            "label": "Modello",
+            "placeholder": "Id del modello",
+            "load": "Carica i modelli",
+            "loading": "Caricamento dei modelli",
+            "pick": "Scegli un modello",
+            "empty": "Il server non elenca modelli.",
+            "failed": "Studio non ha potuto caricare i modelli. Controlla l'URL di base e il token."
+        },
+        "token": {
+            "label": "Token",
+            "placeholder": "Token (facoltativo)",
+            "save": "Salva il token",
+            "remove": "Rimuovi",
+            "saved": "Un token è salvato.",
+            "failed": "Studio non ha potuto salvare il token. Controlla l'URL di base.",
+            "invalidUrl": "Inserisci un URL di base http o https valido.",
+            "session": "Studio tiene il token in questa scheda del browser. Studio lo invia solo a {origin}.",
+            "remembered": "Studio tiene il token cifrato in questo browser.",
+            "remember": "Ricorda su questo dispositivo"
+        },
+        "test": {
+            "button": "Prova la connessione",
+            "running": "Prova in corso",
+            "failed": "La prova non è terminata.",
+            "reached": "Il server risponde",
+            "modelFound": "Il modello esiste",
+            "toolsWork": "Il modello chiama gli strumenti",
+            "problem": {
+                "network": "Studio non raggiunge il server. Una regola del browser (CORS) può bloccare la richiesta.",
+                "unauthorized": "Il server rifiuta il token.",
+                "notFound": "Il server non conosce questo modello o questo indirizzo.",
+                "server": "Il server ha restituito un errore.",
+                "noToolCall": "Il modello non ha chiamato lo strumento di prova. Scegli un modello che supporta gli strumenti."
+            },
+            "cors": {
+                "ollama": "Avvia Ollama con la variabile {command}. Poi riavvia Ollama.",
+                "lmstudio": "In LM Studio, apri le impostazioni del server. Attiva \"Enable CORS\".",
+                "openrouter": "Controlla che il browser permetta richieste a {origin}.",
+                "custom": "Il server deve permettere richieste da {origin}. Aggiungi questa origine alle sue impostazioni CORS."
+            }
+        },
+        "permissions": {
+            "title": "Permessi",
+            "descriptions": {
+                "label": "Invia al modello le descrizioni di tabelle e colonne",
+                "info": "Disattivato: il modello riceve solo nomi e tipi."
+            },
+            "statistics": {
+                "label": "Invia al modello le statistiche delle colonne (min, max, nulli)",
+                "info": "Disattivato: un'anteprima dà solo il numero di righe e i nomi delle colonne. Il modello non può elencare i valori delle colonne."
+            },
+            "rows": {
+                "label": "Invia al modello le righe di anteprima (max 20)",
+                "info": "Disattivato: il modello non riceve valori di riga."
+            },
+            "sql": {
+                "label": "Lascia che il modello scriva SQL in un blocco SQL",
+                "info": "Disattivato: il modello non ha uno strumento per impostare SQL."
+            },
+            "ownLanguage": {
+                "label": "Rispondi nella mia lingua ({language})",
+                "info": "Disattivato: il modello risponde in inglese.",
+                "hint": "I modelli piccoli possono dare risposte e chiamate agli strumenti peggiori in lingue diverse dall'inglese."
+            }
+        },
+        "stream": {
+            "label": "Risposte in streaming",
+            "info": "Disattivalo per un provider con uno stream difettoso. La risposta arriva allora in un blocco solo."
+        }
     }
 }

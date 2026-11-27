@@ -11,6 +11,7 @@
     import { assistantChat } from "../state/chat.svelte";
     import { assistantConfig } from "../state/config";
     import { assistantWindow } from "../state/window";
+    import AssistantSettings from "./AssistantSettings.svelte";
     import ChatView from "./ChatView.svelte";
 
     let launcher: HTMLButtonElement | null = $state(null);
@@ -114,6 +115,8 @@
             <div class="body">
                 {#if $assistantWindow.view === "chat"}
                     <ChatView />
+                {:else}
+                    <AssistantSettings />
                 {/if}
             </div>
         </div>
