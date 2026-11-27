@@ -15,12 +15,17 @@
 
     let launcher: HTMLButtonElement | null = $state(null);
 
-    function openWindow() {
+    let panel: HTMLDivElement | null = $state(null);
+
+    async function openWindow() {
         let view = get(assistantWindow).view;
         if (get(assistantConfig).model.trim() === "") {
             view = "settings";
         }
         assistantWindow.set({ open: true, view });
+        await tick();
+        const field = panel?.querySelector("textarea");
+        (field ?? panel)?.focus();
     }
 
     async function collapse() {
@@ -34,7 +39,7 @@
     }
 
     function onKeydown(event: KeyboardEvent) {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.defaultPrevented) {
             event.stopPropagation();
             void collapse();
         }
@@ -45,6 +50,7 @@
     {#if $assistantWindow.open}
         <div
             class="panel"
+            bind:this={panel}
             role="dialog"
             aria-modal="false"
             tabindex="-1"
@@ -178,6 +184,7 @@
         flex-direction: column;
         width: min($width, calc(100vw - 32px));
         height: min($height, calc(100vh - 32px));
+        height: min($height, calc(100dvh - 32px));
         border: 1px solid var(--card-border);
         border-radius: var(--card-radius);
         background: var(--card);

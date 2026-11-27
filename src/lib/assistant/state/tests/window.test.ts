@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { get } from "svelte/store";
 import { normalizeWindow } from "../window";
+
+describe("assistantWindow", () => {
+    it("gives the default value for corrupt storage", async () => {
+        localStorage.setItem("beacon-studio.assistant-window", "{bad");
+        vi.resetModules();
+        const fresh = await import("../window");
+        expect(get(fresh.assistantWindow)).toEqual({ open: false, view: "chat" });
+    });
+});
 
 describe("normalizeWindow", () => {
     it("returns closed chat view for garbage input", () => {

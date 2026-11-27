@@ -26,6 +26,9 @@
     $effect(() => {
         const last = assistantChat.messages[assistantChat.messages.length - 1];
         void last?.text;
+        if (assistantChat.messages.length === 0) {
+            stick = true;
+        }
         if (!stick) {
             return;
         }
@@ -47,7 +50,12 @@
     }
 
     function onKeydown(event: KeyboardEvent) {
-        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.isComposing &&
+            event.keyCode !== 229
+        ) {
             event.preventDefault();
             submit();
         }
@@ -55,7 +63,13 @@
 </script>
 
 <div class="chat">
-    <div class="list" bind:this={list} onscroll={onScroll} aria-live="polite">
+    <div
+        class="list"
+        bind:this={list}
+        onscroll={onScroll}
+        aria-live="polite"
+        aria-busy={assistantChat.busy}
+    >
         {#if assistantChat.messages.length === 0}
             <p class="empty">{$assistantT("chat.empty")}</p>
         {/if}
