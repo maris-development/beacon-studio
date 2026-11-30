@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import devtoolsJson from "vite-plugin-devtools-json";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
+import type { ProxyOptions } from "vite";
 import { execSync } from "node:child_process";
 import { brandPlugin, resolveBrand } from "./scripts/brand.js";
 
@@ -66,6 +67,44 @@ function assistantFlag() {
     return { __ASSISTANT__: JSON.stringify(enabled) };
 }
 
+const ASSISTANT_PROXY_PATH = "/dev-proxy/assistant";
+
+// Dev server only. Forwards to an OpenAI-compatible host that sends no CORS headers.
+function assistantProxy(): Record<string, ProxyOptions> {
+    const assistantOn = (process.env.STUDIO_ASSISTANT ?? "").trim().toLowerCase() === "on";
+    const upstream = (process.env.STUDIO_ASSISTANT_PROXY ?? "").trim();
+    if (!assistantOn || upstream === "") return {};
+
+    let target: URL;
+    try {
+        target = new URL(upstream);
+    } catch {
+        throw new Error(`[beacon-studio] STUDIO_ASSISTANT_PROXY is not a URL: ${upstream}`);
+    }
+    if (target.protocol !== "https:" && target.protocol !== "http:") {
+        throw new Error(
+            `[beacon-studio] STUDIO_ASSISTANT_PROXY must be http or https: ${upstream}`
+        );
+    }
+    console.log(`[beacon-studio] assistant dev proxy: ${ASSISTANT_PROXY_PATH} -> ${target.origin}`);
+
+    return {
+        [ASSISTANT_PROXY_PATH]: {
+            target: target.origin,
+            changeOrigin: true,
+            rewrite: (path) => path.slice(ASSISTANT_PROXY_PATH.length),
+            // The upstream sees a server call, as from VS Code, not a browser call.
+            configure: (proxy) => {
+                proxy.on("proxyReq", (request) => {
+                    request.removeHeader("origin");
+                    request.removeHeader("referer");
+                    request.removeHeader("cookie");
+                });
+            }
+        }
+    };
+}
+
 const brand = resolveBrand();
 console.log(`[beacon-studio] brand: ${brand.name}`);
 
@@ -93,6 +132,9 @@ export default defineConfig({
     },
     build: {
         target: "esnext"
+    },
+    server: {
+        proxy: assistantProxy()
     },
     css: {
         devSourcemap: true
