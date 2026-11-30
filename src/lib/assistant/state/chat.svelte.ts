@@ -2,15 +2,35 @@ import { get } from "svelte/store";
 import { BRAND } from "@/brand";
 import { resolveLocale } from "@/i18n";
 import { getSettings } from "@/stores/settings";
+import { runLoop, type LoopEnd, type LoopEvent } from "../core/loop";
+import { MetadataCache } from "../core/metadata-cache";
 import { createProvider, type Provider } from "../core/provider";
+import { runToolCall, toolDefinitions } from "../core/registry";
 import { answerLanguageOf, systemPrompt } from "../core/system-prompt";
-import { ProviderError, type ChatMessage } from "../core/types";
+import { metadataTools } from "../core/tools/metadata";
+import {
+    ProviderError,
+    type ChatMessage,
+    type ToolCall,
+    type ToolDefinition,
+    type ToolOutcome
+} from "../core/types";
+import { studioHost } from "../host/studio-host";
 import type { AssistantMessageKey } from "../i18n";
 import { assistantConfig } from "./config";
 import { getToken } from "./key-store";
 
 export type MessageState = "done" | "streaming" | "stopped" | "failed";
 export type ChatError = { key: AssistantMessageKey } | { text: string };
+export type ChatNotice = Exclude<LoopEnd, "done">;
+
+export interface ToolRow {
+    id: string;
+    name: string;
+    args: string;
+    state: "running" | "done" | "failed";
+    error: string | null;
+}
 
 export interface DisplayMessage {
     id: string;
@@ -18,11 +38,40 @@ export interface DisplayMessage {
     text: string;
     state: MessageState;
     error: ChatError | null;
+    tools: ToolRow[];
+    notice: ChatNotice | null;
+}
+
+export interface Toolkit {
+    definitions: ToolDefinition[];
+    run(call: ToolCall, signal: AbortSignal): Promise<ToolOutcome>;
 }
 
 export interface ChatDeps {
     makeProvider(): Provider | null;
     systemPrompt(): string;
+    toolkit(): Toolkit | null;
+}
+
+const MAX_ROW_ARGS = 200;
+const NO_TOOLS: ToolOutcome = {
+    ok: false,
+    content: JSON.stringify({ error: "No tools are available." })
+};
+
+function errorOf(outcome: ToolOutcome): string | null {
+    if (outcome.ok) {
+        return null;
+    }
+    try {
+        const parsed: unknown = JSON.parse(outcome.content);
+        if (typeof parsed === "object" && parsed !== null && "error" in parsed) {
+            return String((parsed as { error: unknown }).error);
+        }
+    } catch {
+        // The content is plain text.
+    }
+    return outcome.content;
 }
 
 export class AssistantChat {
@@ -33,6 +82,8 @@ export class AssistantChat {
     private controller: AbortController | null = null;
     private stopped = false;
     private counter = 0;
+    // The model transcript of earlier turns, with tool messages, without the system message.
+    private transcript: ChatMessage[] = [];
 
     constructor(deps: ChatDeps) {
         this.deps = deps;
@@ -43,7 +94,6 @@ export class AssistantChat {
         if (this.busy || trimmed === "") {
             return;
         }
-        const history = this.history();
         this.messages.push(this.make("user", trimmed, "done"));
         this.messages.push(this.make("assistant", "", "streaming"));
         const reply = this.messages[this.messages.length - 1];
@@ -59,33 +109,44 @@ export class AssistantChat {
         this.controller = controller;
         this.stopped = false;
         this.busy = true;
+        const toolkit = this.deps.toolkit();
+        let tools: ToolDefinition[] | undefined;
+        if (toolkit && toolkit.definitions.length > 0) {
+            tools = toolkit.definitions;
+        }
+        const userMessage: ChatMessage = { role: "user", content: trimmed };
         const messages: ChatMessage[] = [
             { role: "system", content: this.deps.systemPrompt() },
-            ...history,
-            { role: "user", content: trimmed }
+            ...this.transcript,
+            userMessage
         ];
         try {
-            const result = await provider.chat({
-                messages,
-                signal: controller.signal,
-                onText: (delta) => {
-                    // Some models start a reply with blank lines, for example after a hidden thinking part.
-                    if (reply.text === "") {
-                        reply.text = delta.trimStart();
-                    } else {
-                        reply.text += delta;
+            const result = await runLoop(messages, {
+                tools: tools ?? [],
+                callModel: (history) =>
+                    this.callModel(provider, history, tools, controller.signal, reply),
+                runTool: (call) => {
+                    if (!toolkit) {
+                        return Promise.resolve(NO_TOOLS);
                     }
-                }
+                    return toolkit.run(call, controller.signal);
+                },
+                onEvent: (event) => this.onEvent(reply, event)
             });
             if (this.stopped) {
-                reply.state = "stopped";
+                this.finishStopped(reply, userMessage);
             } else {
-                reply.text = (result.message.content || reply.text).trim();
+                reply.text = reply.text.trim();
                 reply.state = "done";
+                if (result.end !== "done") {
+                    reply.notice = result.end;
+                }
+                this.transcript.push(userMessage, ...result.added);
             }
         } catch (error) {
+            this.endRunningRows(reply);
             if (this.stopped || (error instanceof ProviderError && error.kind === "aborted")) {
-                reply.state = "stopped";
+                this.finishStopped(reply, userMessage);
             } else if (error instanceof ProviderError) {
                 reply.state = "failed";
                 if (error.kind === "network") {
@@ -117,26 +178,93 @@ export class AssistantChat {
     clear(): void {
         this.stop();
         this.messages = [];
+        this.transcript = [];
     }
 
-    private history(): ChatMessage[] {
-        const result: ChatMessage[] = [];
-        // Messages come in question and reply pairs. A pair without a usable reply is dropped.
-        for (let index = 0; index + 1 < this.messages.length; index += 2) {
-            const question = this.messages[index];
-            const reply = this.messages[index + 1];
-            if (reply.state === "failed" || reply.text === "") {
-                continue;
+    private async callModel(
+        provider: Provider,
+        history: ChatMessage[],
+        tools: ToolDefinition[] | undefined,
+        signal: AbortSignal,
+        reply: DisplayMessage
+    ) {
+        let started = false;
+        const append = (delta: string) => {
+            // Some models start a reply with blank lines, for example after a hidden thinking part.
+            if (!started) {
+                delta = delta.trimStart();
+                if (delta === "") {
+                    return;
+                }
+                started = true;
+                if (reply.text !== "") {
+                    delta = `\n\n${delta}`;
+                }
             }
-            result.push({ role: "user", content: question.text });
-            result.push({ role: "assistant", content: reply.text });
+            reply.text += delta;
+        };
+        let streamed = false;
+        const result = await provider.chat({
+            messages: history,
+            tools,
+            signal,
+            onText: (delta) => {
+                streamed = true;
+                append(delta);
+            }
+        });
+        if (!streamed && result.message.content) {
+            append(result.message.content.trimEnd());
         }
         return result;
     }
 
+    private onEvent(reply: DisplayMessage, event: LoopEvent): void {
+        if (event.type === "toolStart") {
+            reply.tools.push({
+                id: event.call.id,
+                name: event.call.name,
+                args: event.call.arguments.slice(0, MAX_ROW_ARGS),
+                state: "running",
+                error: null
+            });
+        } else if (event.type === "toolEnd") {
+            const row = reply.tools.find(
+                (item) => item.id === event.id && item.state === "running"
+            );
+            if (!row) {
+                return;
+            }
+            if (event.outcome.ok) {
+                row.state = "done";
+            } else {
+                row.state = "failed";
+                row.error = errorOf(event.outcome);
+            }
+        }
+    }
+
+    // A stopped turn keeps only its text, so the transcript never holds a tool call without a result.
+    private finishStopped(reply: DisplayMessage, userMessage: ChatMessage): void {
+        reply.state = "stopped";
+        this.endRunningRows(reply);
+        const text = reply.text.trim();
+        if (text !== "") {
+            this.transcript.push(userMessage, { role: "assistant", content: text });
+        }
+    }
+
+    private endRunningRows(reply: DisplayMessage): void {
+        for (const row of reply.tools) {
+            if (row.state === "running") {
+                row.state = "failed";
+            }
+        }
+    }
+
     private make(role: DisplayMessage["role"], text: string, state: MessageState): DisplayMessage {
         this.counter += 1;
-        return { id: `m${this.counter}`, role, text, state, error: null };
+        return { id: `m${this.counter}`, role, text, state, error: null, tools: [], notice: null };
     }
 }
 
@@ -155,11 +283,31 @@ function currentSystemPrompt(): string {
     const ownLanguage = get(assistantConfig).permissions.ownLanguage;
     return systemPrompt({
         appName: BRAND.name,
-        answerLanguage: answerLanguageOf(ownLanguage, locale)
+        answerLanguage: answerLanguageOf(ownLanguage, locale),
+        node: studioHost.node()
     });
+}
+
+let studioToolkit: Toolkit | null = null;
+
+// One cache for each page load. It keys every entry by the node URL.
+function makeToolkit(): Toolkit {
+    if (!studioToolkit) {
+        const entries = metadataTools(studioHost, new MetadataCache(studioHost));
+        studioToolkit = {
+            definitions: toolDefinitions(entries),
+            run: (call, signal) =>
+                runToolCall(entries, call, {
+                    permissions: get(assistantConfig).permissions,
+                    signal
+                })
+        };
+    }
+    return studioToolkit;
 }
 
 export const assistantChat = new AssistantChat({
     makeProvider,
-    systemPrompt: currentSystemPrompt
+    systemPrompt: currentSystemPrompt,
+    toolkit: makeToolkit
 });

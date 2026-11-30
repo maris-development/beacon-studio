@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { AssistantChat } from "../chat.svelte";
-import { ProviderError, type ChatRequest, type ChatResult } from "../../core/types";
+import { AssistantChat, type Toolkit } from "../chat.svelte";
+import {
+    ProviderError,
+    type ChatRequest,
+    type ChatResult,
+    type ToolCall,
+    type ToolDefinition,
+    type ToolOutcome
+} from "../../core/types";
 import type { Provider } from "../../core/provider";
 
 type Handler = (req: ChatRequest) => Promise<ChatResult>;
@@ -19,9 +26,38 @@ function fakeProvider(handler: Handler, requests: ChatRequest[] = []): Provider 
     };
 }
 
-function makeChat(provider: Provider | null) {
-    return new AssistantChat({ makeProvider: () => provider, systemPrompt: () => "SYS" });
+function makeChat(provider: Provider | null, toolkit: Toolkit | null = null) {
+    return new AssistantChat({
+        makeProvider: () => provider,
+        systemPrompt: () => "SYS",
+        toolkit: () => toolkit
+    });
 }
+
+function toolReply(...calls: ToolCall[]): ChatResult {
+    return {
+        message: { role: "assistant", content: "", toolCalls: calls },
+        finish: "tool_calls",
+        usage: null
+    };
+}
+
+const DEFINITION: ToolDefinition = { name: "list_tables", description: "List.", parameters: {} };
+
+function fakeToolkit(outcome: ToolOutcome = { ok: true, content: '{"tables":[]}' }): Toolkit {
+    return { definitions: [DEFINITION], run: async () => outcome };
+}
+
+function queued(results: ChatResult[], requests: ChatRequest[] = []): Provider {
+    let index = 0;
+    return fakeProvider(async () => {
+        const result = results[Math.min(index, results.length - 1)];
+        index += 1;
+        return result;
+    }, requests);
+}
+
+const CALL: ToolCall = { id: "t1", name: "list_tables", arguments: "{}" };
 
 function waitAbort(req: ChatRequest): Promise<ChatResult> {
     return new Promise((_, reject) => {
@@ -212,5 +248,141 @@ describe("AssistantChat", () => {
         await pending;
         expect(chat.messages).toEqual([]);
         expect(chat.busy).toBe(false);
+    });
+});
+
+describe("AssistantChat with tools", () => {
+    it("runs a tool call and shows a tool row", async () => {
+        const chat = makeChat(queued([toolReply(CALL), done("Two tables.")]), fakeToolkit());
+        await chat.send("tables?");
+        const reply = chat.messages[1];
+        expect(reply.tools).toEqual([
+            { id: "t1", name: "list_tables", args: "{}", state: "done", error: null }
+        ]);
+        expect(reply.text).toBe("Two tables.");
+        expect(reply.state).toBe("done");
+        expect(reply.notice).toBeNull();
+    });
+
+    it("marks a tool row failed with the error text", async () => {
+        const chat = makeChat(
+            queued([toolReply(CALL), done("Sorry.")]),
+            fakeToolkit({ ok: false, content: '{"error":"No node."}' })
+        );
+        await chat.send("tables?");
+        expect(chat.messages[1].tools[0]).toMatchObject({ state: "failed", error: "No node." });
+    });
+
+    it("cuts long arguments of a tool row", async () => {
+        const long: ToolCall = { ...CALL, arguments: JSON.stringify({ search: "x".repeat(300) }) };
+        const chat = makeChat(queued([toolReply(long), done("ok")]), fakeToolkit());
+        await chat.send("q");
+        expect(chat.messages[1].tools[0].args.length).toBe(200);
+    });
+
+    it("sends the tool messages of an earlier turn in the history", async () => {
+        const requests: ChatRequest[] = [];
+        const chat = makeChat(
+            queued([toolReply(CALL), done("a1"), done("a2")], requests),
+            fakeToolkit()
+        );
+        await chat.send("q1");
+        await chat.send("q2");
+        expect(requests[2].messages).toEqual([
+            { role: "system", content: "SYS" },
+            { role: "user", content: "q1" },
+            { role: "assistant", content: "", toolCalls: [CALL] },
+            { role: "tool", content: '{"tables":[]}', toolCallId: "t1" },
+            { role: "assistant", content: "a1" },
+            { role: "user", content: "q2" }
+        ]);
+    });
+
+    it("keeps a stopped turn as text only", async () => {
+        const requests: ChatRequest[] = [];
+        let index = 0;
+        const chat: AssistantChat = makeChat(
+            fakeProvider(async (req) => {
+                index += 1;
+                if (index === 1) {
+                    req.onText?.("Looking.");
+                    return toolReply(CALL);
+                }
+                if (index === 2) {
+                    const aborted = waitAbort(req);
+                    chat.stop();
+                    return aborted;
+                }
+                return done("a2");
+            }, requests),
+            fakeToolkit()
+        );
+        await chat.send("q1");
+        expect(chat.messages[1].state).toBe("stopped");
+        await chat.send("q2");
+        const last = requests[requests.length - 1].messages;
+        expect(last.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+        expect(last[2]).toEqual({ role: "assistant", content: "Looking." });
+    });
+
+    it("sets the notice at the tool limit", async () => {
+        const calls = Array.from({ length: 17 }, (_, i) => ({ ...CALL, id: `t${i}` }));
+        const requests: ChatRequest[] = [];
+        const chat = makeChat(
+            queued([toolReply(...calls), done("q2 answer")], requests),
+            fakeToolkit()
+        );
+        await chat.send("q1");
+        expect(chat.messages[1].notice).toBe("toolLimit");
+        expect(chat.messages[1].state).toBe("done");
+        expect(chat.messages[1].tools).toHaveLength(16);
+        await chat.send("q2");
+        const tools = requests[1].messages.filter((m) => m.role === "tool");
+        expect(tools).toHaveLength(17);
+    });
+
+    it("sends the tool definitions with each model call", async () => {
+        const requests: ChatRequest[] = [];
+        const chat = makeChat(queued([toolReply(CALL), done("ok")], requests), fakeToolkit());
+        await chat.send("q");
+        expect(requests).toHaveLength(2);
+        expect(requests[0].tools).toEqual([DEFINITION]);
+        expect(requests[1].tools).toEqual([DEFINITION]);
+    });
+
+    it("joins the text of all model calls", async () => {
+        let index = 0;
+        const chat = makeChat(
+            fakeProvider(async (req) => {
+                index += 1;
+                if (index === 1) {
+                    req.onText?.("\nLooking.");
+                    return toolReply(CALL);
+                }
+                req.onText?.("\n\nFound two.");
+                return done("");
+            }),
+            fakeToolkit()
+        );
+        await chat.send("q");
+        expect(chat.messages[1].text).toBe("Looking.\n\nFound two.");
+    });
+
+    it("uses the content of a reply without stream deltas", async () => {
+        const chat = makeChat(queued([toolReply(CALL), done("\nPlain.")]), fakeToolkit());
+        await chat.send("q");
+        expect(chat.messages[1].text).toBe("Plain.");
+    });
+
+    it("clears the transcript on clear", async () => {
+        const requests: ChatRequest[] = [];
+        const chat = makeChat(
+            queued([toolReply(CALL), done("a1"), done("a2")], requests),
+            fakeToolkit()
+        );
+        await chat.send("q1");
+        chat.clear();
+        await chat.send("q2");
+        expect(requests[2].messages.map((m) => m.role)).toEqual(["system", "user"]);
     });
 });
