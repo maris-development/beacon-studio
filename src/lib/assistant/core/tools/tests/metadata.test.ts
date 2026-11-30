@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import type { DatasetRow, HostNode, StudioHost } from "../../host-api";
+import { MetadataCache } from "../../metadata-cache";
+import { runToolCall, type ToolContext } from "../../registry";
+import type { AssistantPermissions } from "../../types";
+import { metadataTools } from "../metadata";
+
+const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
+
+interface FakeOptions {
+    node?: HostNode | null;
+    tables?: string[];
+    comments?: Record<string, string>;
+    columns?: Record<string, { name: string; comment?: string }[]>;
+    failing?: string[];
+}
+
+function makeHost(options: FakeOptions) {
+    const datasetCalls: { pattern: string | null; limit: number }[] = [];
+    const schemaCalls: string[] = [];
+    const host: StudioHost = {
+        node: () => {
+            if (options.node === undefined) {
+                return NODE;
+            }
+            return options.node;
+        },
+        tables: async () => options.tables ?? [],
+        tableSchema: async (_node, table) => {
+            schemaCalls.push(table);
+            if (options.failing?.includes(table)) {
+                throw new Error("no schema");
+            }
+            const columns = options.columns?.[table] ?? [];
+            const tableMeta: Record<string, string> = {};
+            const comment = options.comments?.[table];
+            if (comment) {
+                tableMeta.comment = comment;
+            }
+            return {
+                fields: columns.map((column) => {
+                    const metadata: Record<string, string> = {};
+                    if (column.comment) {
+                        metadata.comment = column.comment;
+                    }
+                    return { name: column.name, data_type: "Float64", nullable: true, metadata };
+                }),
+                metadata: tableMeta
+            };
+        },
+        datasets: async (_node, query) => {
+            datasetCalls.push(query);
+            const rows: DatasetRow[] = [{ path: "a/b.nc", format: "netcdf", size: 10 }];
+            return rows;
+        }
+    };
+    return { host, datasetCalls, schemaCalls };
+}
+
+const ALL_ON: AssistantPermissions = {
+    descriptions: true,
+    statistics: false,
+    rows: false,
+    sql: false,
+    ownLanguage: false
+};
+
+async function run(host: StudioHost, name: string, args: unknown, permissions = ALL_ON) {
+    const tools = metadataTools(host, new MetadataCache(host));
+    const ctx: ToolContext = { permissions, signal: new AbortController().signal };
+    const outcome = await runToolCall(
+        tools,
+        { id: "c", name, arguments: JSON.stringify(args) },
+        ctx
+    );
+    return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+}
+
+const many = Array.from({ length: 120 }, (_, index) => `table_${String(index).padStart(3, "0")}`);
+
+describe("metadata tools", () => {
+    it("pages list_tables by 50 with next_offset", async () => {
+        const { host, schemaCalls } = makeHost({ tables: many });
+        const first = await run(host, "list_tables", {});
+        expect(first.body).toMatchObject({ node: "IHM", total: 120, offset: 0, next_offset: 50 });
+        expect(first.body.tables.length).toBe(50);
+        expect(schemaCalls.length).toBe(50);
+        const last = await run(host, "list_tables", { search: null, offset: 100 });
+        expect(last.body.tables.length).toBe(20);
+        expect(last.body.next_offset).toBeNull();
+        expect(last.body.tables[0].name).toBe("table_100");
+    });
+
+    it("filters tables on every search word", async () => {
+        const { host } = makeHost({ tables: ["wod_ctd", "wod_xbt", "argo_ctd"] });
+        const result = await run(host, "list_tables", { search: "CTD wod", offset: null });
+        expect(result.body.total).toBe(1);
+        expect(result.body.tables).toEqual([{ name: "wod_ctd" }]);
+    });
+
+    it("lists a table without description when its schema fails", async () => {
+        const { host } = makeHost({
+            tables: ["a", "b"],
+            comments: { a: "Table A" },
+            failing: ["b"]
+        });
+        const result = await run(host, "list_tables", {});
+        expect(result.ok).toBe(true);
+        expect(result.body.tables).toEqual([{ name: "a", description: "Table A" }, { name: "b" }]);
+    });
+
+    it("leaves out descriptions with the permission off", async () => {
+        const { host, schemaCalls } = makeHost({
+            tables: ["a"],
+            comments: { a: "Table A" },
+            columns: { a: [{ name: "x", comment: "X" }] }
+        });
+        const off = { ...ALL_ON, descriptions: false };
+        const list = await run(host, "list_tables", {}, off);
+        expect(list.body.tables).toEqual([{ name: "a" }]);
+        expect(schemaCalls.length).toBe(0);
+        const described = await run(host, "describe_table", { table_name: "a" }, off);
+        expect(JSON.stringify(described.body)).not.toContain("description");
+    });
+
+    it("cuts a description to 200 characters", async () => {
+        const { host } = makeHost({ tables: ["a"], comments: { a: "y".repeat(300) } });
+        const result = await run(host, "list_tables", {});
+        const description: string = result.body.tables[0].description;
+        expect(description.length).toBe(200);
+        expect(description.endsWith("y…")).toBe(true);
+    });
+
+    it("pages describe_table by 60", async () => {
+        const columns = Array.from({ length: 70 }, (_, index) => ({ name: `c${index}` }));
+        const { host } = makeHost({
+            tables: ["a"],
+            columns: { a: columns },
+            comments: { a: "Table A" }
+        });
+        const first = await run(host, "describe_table", { table_name: "a" });
+        expect(first.body).toMatchObject({
+            table: "a",
+            description: "Table A",
+            total_columns: 70,
+            offset: 0,
+            next_offset: 60
+        });
+        expect(first.body.columns[0]).toEqual({ name: "c0", type: "Float64", nullable: true });
+        const second = await run(host, "describe_table", { table_name: "a", offset: 60 });
+        expect(second.body.columns.length).toBe(10);
+        expect(second.body.next_offset).toBeNull();
+    });
+
+    it("searches columns in the description", async () => {
+        const { host } = makeHost({
+            tables: ["a"],
+            columns: { a: [{ name: "TEMP", comment: "Sea water temperature" }, { name: "PSAL" }] }
+        });
+        const result = await run(host, "describe_table", { table_name: "a", search: "water temp" });
+        expect(result.body.total_columns).toBe(1);
+        expect(result.body.columns).toEqual([
+            { name: "TEMP", type: "Float64", nullable: true, description: "Sea water temperature" }
+        ]);
+    });
+
+    it("resolves a table name case-insensitively", async () => {
+        const { host } = makeHost({ tables: ["WOD_ctd"], columns: { WOD_ctd: [{ name: "x" }] } });
+        const result = await run(host, "describe_table", { table_name: "wod_CTD" });
+        expect(result.body.table).toBe("WOD_ctd");
+    });
+
+    it("gives an unknown table error", async () => {
+        const { host } = makeHost({ tables: ["Ab", "aB"] });
+        const result = await run(host, "describe_table", { table_name: "nope" });
+        expect(result).toEqual({
+            ok: false,
+            body: { error: 'Unknown table "nope". Call list_tables to find table names.' }
+        });
+        const ambiguous = await run(host, "describe_table", { table_name: "ab" });
+        expect(ambiguous.ok).toBe(false);
+    });
+
+    it("gives a no-node error", async () => {
+        const { host } = makeHost({ node: null });
+        const calls: [string, object][] = [
+            ["list_tables", {}],
+            ["describe_table", { table_name: "a" }],
+            ["list_datasets", {}]
+        ];
+        for (const [name, args] of calls) {
+            const result = await run(host, name, args);
+            expect(result).toEqual({
+                ok: false,
+                body: {
+                    error: "No Beacon node is selected. Ask the user to select a node in Studio."
+                }
+            });
+        }
+    });
+
+    it("passes pattern and limit to datasets with default 20", async () => {
+        const { host, datasetCalls } = makeHost({});
+        const first = await run(host, "list_datasets", {});
+        expect(datasetCalls[0]).toEqual({ pattern: null, limit: 20 });
+        expect(first.body).toEqual({
+            datasets: [{ path: "a/b.nc", format: "netcdf", size: 10 }],
+            limit: 20
+        });
+        await run(host, "list_datasets", { pattern: "**/*.nc", limit: 50 });
+        expect(datasetCalls[1]).toEqual({ pattern: "**/*.nc", limit: 50 });
+        const tooMany = await run(host, "list_datasets", { pattern: null, limit: 51 });
+        expect(tooMany.ok).toBe(false);
+    });
+
+    it("gives strict schemas", () => {
+        const { host } = makeHost({});
+        for (const tool of metadataTools(host, new MetadataCache(host))) {
+            const properties = Object.keys(tool.parameters.properties as object);
+            expect(tool.parameters.additionalProperties).toBe(false);
+            expect(tool.parameters.required).toEqual(properties);
+            expect(tool.readOnly).toBe(true);
+        }
+    });
+});
