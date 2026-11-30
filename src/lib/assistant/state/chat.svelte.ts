@@ -69,13 +69,18 @@ export class AssistantChat {
                 messages,
                 signal: controller.signal,
                 onText: (delta) => {
-                    reply.text += delta;
+                    // Some models start a reply with blank lines, for example after a hidden thinking part.
+                    if (reply.text === "") {
+                        reply.text = delta.trimStart();
+                    } else {
+                        reply.text += delta;
+                    }
                 }
             });
             if (this.stopped) {
                 reply.state = "stopped";
             } else {
-                reply.text = result.message.content || reply.text;
+                reply.text = (result.message.content || reply.text).trim();
                 reply.state = "done";
             }
         } catch (error) {

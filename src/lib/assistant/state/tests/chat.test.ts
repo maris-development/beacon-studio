@@ -62,6 +62,22 @@ describe("AssistantChat", () => {
         expect(chat.busy).toBe(false);
     });
 
+    it("drops leading blank lines of a streamed reply", async () => {
+        let seen = "";
+        const chat: AssistantChat = makeChat(
+            fakeProvider(async (req) => {
+                req.onText?.("\n");
+                req.onText?.("\n");
+                req.onText?.("Hi\n\nthere");
+                seen = chat.messages[1].text;
+                return done("\n\nHi\n\nthere\n");
+            })
+        );
+        await chat.send("q");
+        expect(seen).toBe("Hi\n\nthere");
+        expect(chat.messages[1].text).toBe("Hi\n\nthere");
+    });
+
     it("keeps partial text when the user stops", async () => {
         const chat = makeChat(
             fakeProvider((req) => {
