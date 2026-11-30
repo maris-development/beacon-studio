@@ -221,6 +221,7 @@ export class AssistantChat {
                 }
                 started = true;
                 if (reply.text !== "") {
+                    reply.text = reply.text.trimEnd();
                     delta = `\n\n${delta}`;
                 }
             }

@@ -368,6 +368,24 @@ describe("AssistantChat with tools", () => {
         expect(chat.messages[1].text).toBe("Looking.\n\nFound two.");
     });
 
+    it("keeps one blank line between the texts of model calls", async () => {
+        let index = 0;
+        const chat = makeChat(
+            fakeProvider(async (req) => {
+                index += 1;
+                if (index < 3) {
+                    req.onText?.(`Step ${index}.\n\n`);
+                    return toolReply({ ...CALL, id: `t${index}` });
+                }
+                req.onText?.("Done.");
+                return done("");
+            }),
+            fakeToolkit()
+        );
+        await chat.send("q");
+        expect(chat.messages[1].text).toBe("Step 1.\n\nStep 2.\n\nDone.");
+    });
+
     it("uses the content of a reply without stream deltas", async () => {
         const chat = makeChat(queued([toolReply(CALL), done("\nPlain.")]), fakeToolkit());
         await chat.send("q");
