@@ -1,5 +1,6 @@
 import { persisted } from "svelte-local-storage-store";
 import { derived, get, type Readable } from "svelte/store";
+import type { AssistantPermissions } from "../core/types";
 
 export type PresetId = "ollama" | "lmstudio" | "openrouter" | "custom";
 
@@ -10,13 +11,7 @@ export const PRESET_URLS: Record<PresetId, string> = {
     custom: ""
 };
 
-export interface AssistantPermissions {
-    descriptions: boolean;
-    statistics: boolean;
-    rows: boolean;
-    sql: boolean;
-    ownLanguage: boolean;
-}
+export type { AssistantPermissions };
 
 export const DEFAULT_PERMISSIONS: AssistantPermissions = {
     descriptions: true,

@@ -19,6 +19,19 @@ export interface ToolDefinition {
     parameters: Record<string, unknown>;
 }
 
+export interface AssistantPermissions {
+    descriptions: boolean;
+    statistics: boolean;
+    rows: boolean;
+    sql: boolean;
+    ownLanguage: boolean;
+}
+
+export interface ToolOutcome {
+    content: string;
+    ok: boolean;
+}
+
 export interface ProviderConfig {
     baseUrl: string;
     model: string;
