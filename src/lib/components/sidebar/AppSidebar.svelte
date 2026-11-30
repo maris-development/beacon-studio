@@ -60,6 +60,13 @@
                     match: [resolve("/queries"), resolve("/visualisations")],
                     icon: TextSearchIcon
                 },
+                { title: "nav.item.beaconNodes", url: resolve("/beacon-nodes"), icon: LinkIcon }
+            ]
+        },
+        {
+            title: "nav.group.administration",
+            collapsible: true,
+            items: [
                 {
                     title: "nav.item.datasets",
                     url: resolve("/data-browser/datasets"),
@@ -70,13 +77,6 @@
                     url: resolve("/data-browser/data-tables"),
                     icon: Table2Icon
                 },
-                { title: "nav.item.beaconNodes", url: resolve("/beacon-nodes"), icon: LinkIcon }
-            ]
-        },
-        {
-            title: "nav.group.administration",
-            collapsible: true,
-            items: [
                 {
                     title: "nav.item.sqlConsole",
                     url: resolve("/sql-editor"),
