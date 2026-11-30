@@ -385,4 +385,38 @@ describe("AssistantChat with tools", () => {
         await chat.send("q2");
         expect(requests[2].messages.map((m) => m.role)).toEqual(["system", "user"]);
     });
+
+    it("stops a running tool at once", async () => {
+        const slow: Toolkit = { definitions: [DEFINITION], run: () => new Promise(() => {}) };
+        const chat = makeChat(queued([toolReply(CALL)]), slow);
+        const pending = chat.send("q");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(chat.messages[1].tools[0].state).toBe("running");
+        chat.stop();
+        await pending;
+        expect(chat.busy).toBe(false);
+        expect(chat.messages[1].state).toBe("stopped");
+        expect(chat.messages[1].tools[0].state).toBe("failed");
+    });
+
+    it("keeps a turn cleared during the run out of the new chat", async () => {
+        const requests: ChatRequest[] = [];
+        let index = 0;
+        const chat: AssistantChat = makeChat(
+            fakeProvider(async (req) => {
+                index += 1;
+                if (index === 1) {
+                    req.onText?.("Partial.");
+                    const aborted = waitAbort(req);
+                    chat.clear();
+                    return aborted;
+                }
+                return done("a2");
+            }, requests),
+            fakeToolkit()
+        );
+        await chat.send("q1");
+        await chat.send("q2");
+        expect(requests[1].messages.map((m) => m.content)).toEqual(["SYS", "q2"]);
+    });
 });

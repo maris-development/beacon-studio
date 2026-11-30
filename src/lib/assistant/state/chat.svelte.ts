@@ -59,6 +59,19 @@ const NO_TOOLS: ToolOutcome = {
     content: JSON.stringify({ error: "No tools are available." })
 };
 
+// The metadata tools take no signal yet, so a Stop must not wait for them.
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+    return new Promise((resolve, reject) => {
+        const onAbort = () => reject(new ProviderError("aborted", "Request stopped."));
+        if (signal.aborted) {
+            onAbort();
+            return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+        work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    });
+}
+
 function errorOf(outcome: ToolOutcome): string | null {
     if (outcome.ok) {
         return null;
@@ -84,6 +97,7 @@ export class AssistantChat {
     private counter = 0;
     // The model transcript of earlier turns, with tool messages, without the system message.
     private transcript: ChatMessage[] = [];
+    private generation = 0;
 
     constructor(deps: ChatDeps) {
         this.deps = deps;
@@ -105,6 +119,7 @@ export class AssistantChat {
             return;
         }
 
+        const generation = this.generation;
         const controller = new AbortController();
         this.controller = controller;
         this.stopped = false;
@@ -129,24 +144,24 @@ export class AssistantChat {
                     if (!toolkit) {
                         return Promise.resolve(NO_TOOLS);
                     }
-                    return toolkit.run(call, controller.signal);
+                    return untilAborted(toolkit.run(call, controller.signal), controller.signal);
                 },
                 onEvent: (event) => this.onEvent(reply, event)
             });
             if (this.stopped) {
-                this.finishStopped(reply, userMessage);
+                this.finishStopped(reply, userMessage, generation);
             } else {
                 reply.text = reply.text.trim();
                 reply.state = "done";
                 if (result.end !== "done") {
                     reply.notice = result.end;
                 }
-                this.transcript.push(userMessage, ...result.added);
+                this.remember(generation, [userMessage, ...result.added]);
             }
         } catch (error) {
             this.endRunningRows(reply);
             if (this.stopped || (error instanceof ProviderError && error.kind === "aborted")) {
-                this.finishStopped(reply, userMessage);
+                this.finishStopped(reply, userMessage, generation);
             } else if (error instanceof ProviderError) {
                 reply.state = "failed";
                 if (error.kind === "network") {
@@ -176,9 +191,17 @@ export class AssistantChat {
     }
 
     clear(): void {
+        this.generation += 1;
         this.stop();
         this.messages = [];
         this.transcript = [];
+    }
+
+    // A turn of a cleared chat must not reach the new chat.
+    private remember(generation: number, added: ChatMessage[]): void {
+        if (generation === this.generation) {
+            this.transcript.push(...added);
+        }
     }
 
     private async callModel(
@@ -245,12 +268,16 @@ export class AssistantChat {
     }
 
     // A stopped turn keeps only its text, so the transcript never holds a tool call without a result.
-    private finishStopped(reply: DisplayMessage, userMessage: ChatMessage): void {
+    private finishStopped(
+        reply: DisplayMessage,
+        userMessage: ChatMessage,
+        generation: number
+    ): void {
         reply.state = "stopped";
         this.endRunningRows(reply);
         const text = reply.text.trim();
         if (text !== "") {
-            this.transcript.push(userMessage, { role: "assistant", content: text });
+            this.remember(generation, [userMessage, { role: "assistant", content: text }]);
         }
     }
 
