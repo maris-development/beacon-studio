@@ -19,7 +19,19 @@
         "stop": "Stop",
         "stopped": "Stopped",
         "you": "You",
-        "assistant": "Assistant"
+        "assistant": "Assistant",
+        "tool": {
+            "running": "Running {name}",
+            "done": "{name} finished",
+            "failed": "{name} failed",
+            "arguments": "Arguments"
+        },
+        "notice": {
+            "modelLimit": "The assistant stopped after 8 model calls. Ask again to go on.",
+            "toolLimit": "The assistant stopped after 16 tool calls. Ask again to go on.",
+            "repeatedErrors": "The assistant stopped after three failed calls of one tool.",
+            "toolCallInText": "This model wrote a tool call as text. It does not call tools reliably. Try another model."
+        }
     },
     "settings": {
         "info": "More information",

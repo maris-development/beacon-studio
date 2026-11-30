@@ -19,7 +19,19 @@
         "stop": "Detener",
         "stopped": "Detenido",
         "you": "Tú",
-        "assistant": "Asistente"
+        "assistant": "Asistente",
+        "tool": {
+            "running": "Ejecutando {name}",
+            "done": "{name} terminó",
+            "failed": "{name} falló",
+            "arguments": "Argumentos"
+        },
+        "notice": {
+            "modelLimit": "El asistente se detuvo tras 8 llamadas al modelo. Pregunta de nuevo para continuar.",
+            "toolLimit": "El asistente se detuvo tras 16 llamadas a herramientas. Pregunta de nuevo para continuar.",
+            "repeatedErrors": "El asistente se detuvo tras tres llamadas fallidas a una herramienta.",
+            "toolCallInText": "Este modelo escribió una llamada a herramienta como texto. No llama a herramientas de forma fiable. Prueba otro modelo."
+        }
     },
     "settings": {
         "info": "Más información",

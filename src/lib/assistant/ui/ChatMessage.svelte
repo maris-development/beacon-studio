@@ -1,18 +1,25 @@
 <script lang="ts">
     import { assistantT } from "../i18n";
     import type { DisplayMessage } from "../state/chat.svelte";
+    import ToolCallRow from "./ToolCallRow.svelte";
 
     let { message }: { message: DisplayMessage } = $props();
 </script>
 
 <div class="message" class:user={message.role === "user"} data-state={message.state}>
-    {#if message.text !== "" || message.state !== "failed"}
+    {#each message.tools as row (row.id)}
+        <ToolCallRow {row} />
+    {/each}
+    {#if message.text !== "" || message.state === "streaming" || (message.state !== "failed" && message.tools.length === 0)}
         <div class="bubble">
             <span class="text">{message.text}</span>
             {#if message.state === "streaming" && message.text === ""}
                 <span class="typing" aria-hidden="true">...</span>
             {/if}
         </div>
+    {/if}
+    {#if message.notice}
+        <p class="note" role="status">{$assistantT(`chat.notice.${message.notice}`)}</p>
     {/if}
     {#if message.state === "stopped"}
         <p class="note">{$assistantT("chat.stopped")}</p>
