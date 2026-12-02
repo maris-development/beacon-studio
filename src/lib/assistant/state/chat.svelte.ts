@@ -135,11 +135,25 @@ export class AssistantChat {
             ...this.transcript,
             userMessage
         ];
+        let stepText = "";
         try {
             const result = await runLoop(messages, {
                 tools: tools ?? [],
-                callModel: (history) =>
-                    this.callModel(provider, history, tools, controller.signal, reply),
+                callModel: async (history) => {
+                    const step = await this.callModel(
+                        provider,
+                        history,
+                        tools,
+                        controller.signal,
+                        reply
+                    );
+                    // The text before a tool call is a step note. The bubble shows only the answer.
+                    if ((step.message.toolCalls ?? []).length > 0) {
+                        stepText = reply.text.trim() || stepText;
+                        reply.text = "";
+                    }
+                    return step;
+                },
                 runTool: (call) => {
                     if (!toolkit) {
                         return Promise.resolve(NO_TOOLS);
@@ -149,7 +163,7 @@ export class AssistantChat {
                 onEvent: (event) => this.onEvent(reply, event)
             });
             if (this.stopped) {
-                this.finishStopped(reply, userMessage, generation);
+                this.finishStopped(reply, userMessage, generation, stepText);
             } else {
                 reply.text = reply.text.trim();
                 reply.state = "done";
@@ -161,7 +175,7 @@ export class AssistantChat {
         } catch (error) {
             this.endRunningRows(reply);
             if (this.stopped || (error instanceof ProviderError && error.kind === "aborted")) {
-                this.finishStopped(reply, userMessage, generation);
+                this.finishStopped(reply, userMessage, generation, stepText);
             } else if (error instanceof ProviderError) {
                 reply.state = "failed";
                 if (error.kind === "network") {
@@ -220,10 +234,6 @@ export class AssistantChat {
                     return;
                 }
                 started = true;
-                if (reply.text !== "") {
-                    reply.text = reply.text.trimEnd();
-                    delta = `\n\n${delta}`;
-                }
             }
             reply.text += delta;
         };
@@ -272,11 +282,12 @@ export class AssistantChat {
     private finishStopped(
         reply: DisplayMessage,
         userMessage: ChatMessage,
-        generation: number
+        generation: number,
+        stepText: string
     ): void {
         reply.state = "stopped";
         this.endRunningRows(reply);
-        const text = reply.text.trim();
+        const text = reply.text.trim() || stepText;
         if (text !== "") {
             this.remember(generation, [userMessage, { role: "assistant", content: text }]);
         }

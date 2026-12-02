@@ -350,7 +350,7 @@ describe("AssistantChat with tools", () => {
         expect(requests[1].tools).toEqual([DEFINITION]);
     });
 
-    it("joins the text of all model calls", async () => {
+    it("trims the start of the answer after a tool call", async () => {
         let index = 0;
         const chat = makeChat(
             fakeProvider(async (req) => {
@@ -365,25 +365,37 @@ describe("AssistantChat with tools", () => {
             fakeToolkit()
         );
         await chat.send("q");
-        expect(chat.messages[1].text).toBe("Looking.\n\nFound two.");
+        expect(chat.messages[1].text).toBe("Found two.");
     });
 
-    it("keeps one blank line between the texts of model calls", async () => {
+    it("shows only the text of the last model call", async () => {
         let index = 0;
-        const chat = makeChat(
+        const seen: string[] = [];
+        const requests: ChatRequest[] = [];
+        const chat: AssistantChat = makeChat(
             fakeProvider(async (req) => {
                 index += 1;
                 if (index < 3) {
-                    req.onText?.(`Step ${index}.\n\n`);
-                    return toolReply({ ...CALL, id: `t${index}` });
+                    req.onText?.(`Step ${index}.`);
+                    seen.push(chat.messages[1].text);
+                    return {
+                        ...toolReply({ ...CALL, id: `t${index}` }),
+                        message: {
+                            role: "assistant",
+                            content: `Step ${index}.`,
+                            toolCalls: [{ ...CALL, id: `t${index}` }]
+                        }
+                    };
                 }
                 req.onText?.("Done.");
-                return done("");
-            }),
+                return done("Done.");
+            }, requests),
             fakeToolkit()
         );
         await chat.send("q");
-        expect(chat.messages[1].text).toBe("Step 1.\n\nStep 2.\n\nDone.");
+        expect(seen).toEqual(["Step 1.", "Step 2."]);
+        expect(chat.messages[1].text).toBe("Done.");
+        expect(requests[2].messages.map((m) => m.content)).toContain("Step 2.");
     });
 
     it("uses the content of a reply without stream deltas", async () => {
