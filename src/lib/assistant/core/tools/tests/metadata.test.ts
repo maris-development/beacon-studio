@@ -98,6 +98,39 @@ describe("metadata tools", () => {
         expect(result.body.tables).toEqual([{ name: "wod_ctd" }]);
     });
 
+    it("matches a search word at the start of a name part only", async () => {
+        const { host } = makeHost({ tables: ["time_series", "compartiment", "ctd_timestamp"] });
+        const result = await run(host, "list_tables", { search: "time" });
+        expect(result.body.tables.map((table: { name: string }) => table.name)).toEqual([
+            "time_series",
+            "ctd_timestamp"
+        ]);
+    });
+
+    it("searches table descriptions", async () => {
+        const { host } = makeHost({
+            tables: ["prj_a", "prj_b", "prj_c"],
+            comments: { prj_a: "Sea water temperature (CTD)", prj_c: "Benthos counts" },
+            failing: ["prj_b"]
+        });
+        const result = await run(host, "list_tables", { search: "temperature" });
+        expect(result.body.total).toBe(1);
+        expect(result.body.tables).toEqual([
+            { name: "prj_a", description: "Sea water temperature (CTD)" }
+        ]);
+    });
+
+    it("searches only table names with the permission off", async () => {
+        const { host, schemaCalls } = makeHost({
+            tables: ["prj_a"],
+            comments: { prj_a: "Sea water temperature" }
+        });
+        const off = { ...ALL_ON, descriptions: false };
+        const result = await run(host, "list_tables", { search: "temperature" }, off);
+        expect(result.body.total).toBe(0);
+        expect(schemaCalls.length).toBe(0);
+    });
+
     it("lists a table without description when its schema fails", async () => {
         const { host } = makeHost({
             tables: ["a", "b"],

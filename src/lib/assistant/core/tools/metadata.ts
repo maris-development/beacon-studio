@@ -36,22 +36,24 @@ function cut(text: string): string {
     return `${text.slice(0, MAX_DESCRIPTION - 1)}…`;
 }
 
+function wordsOf(text: string): string[] {
+    return text
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((word) => word !== "");
+}
+
 function searchWords(search: unknown): string[] {
     if (typeof search !== "string") {
         return [];
     }
-    return search
-        .toLowerCase()
-        .split(/\s+/)
-        .filter((word) => word !== "");
+    return wordsOf(search);
 }
 
+// A search word matches the start of a word, so "time" finds "timestamp" but not "compartiment".
 function matches(words: string[], ...texts: (string | null)[]): boolean {
-    const haystack = texts
-        .filter((text): text is string => text !== null)
-        .join(" ")
-        .toLowerCase();
-    return words.every((word) => haystack.includes(word));
+    const parts = texts.filter((text): text is string => text !== null).flatMap(wordsOf);
+    return words.every((word) => parts.some((part) => part.startsWith(word)));
 }
 
 function offsetOf(value: unknown): number {
@@ -96,17 +98,25 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
     const listTables: ToolEntry = {
         name: "list_tables",
         description:
-            "List the tables of the current Beacon node, 50 per page. search matches words in the table name.",
+            "List the tables of the current Beacon node, 50 per page. search matches the start of words in the table name and description.",
         parameters: strictObject({ search: NULLABLE_STRING, offset: NULLABLE_OFFSET }),
         readOnly: true,
         async run(args, ctx) {
             const node = requireNode(host);
             const words = searchWords(args.search);
-            const all = (await cache.tables(node)).filter((table) => matches(words, table));
+            const allowed = ctx.permissions.descriptions;
+            const tables = await cache.tables(node);
+            let schemas = new Map<string, { description: string | null } | null>();
+            // A search reads every schema, because the topic of a table is often only in its description.
+            if (allowed && words.length > 0) {
+                schemas = await cache.schemas(node, tables);
+            }
+            const all = tables.filter((table) =>
+                matches(words, table, schemas.get(table)?.description ?? null)
+            );
             const offset = offsetOf(args.offset);
             const page = all.slice(offset, offset + TABLE_PAGE);
-            let schemas = new Map<string, { description: string | null } | null>();
-            if (ctx.permissions.descriptions) {
+            if (allowed && words.length === 0) {
                 schemas = await cache.schemas(node, page);
             }
             return {
@@ -115,11 +125,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 offset,
                 next_offset: nextOffset(offset, page.length, all.length),
                 tables: page.map((name) =>
-                    withDescription(
-                        { name },
-                        schemas.get(name)?.description ?? null,
-                        ctx.permissions.descriptions
-                    )
+                    withDescription({ name }, schemas.get(name)?.description ?? null, allowed)
                 )
             };
         }
@@ -128,7 +134,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
     const describeTable: ToolEntry = {
         name: "describe_table",
         description:
-            "Get the columns of one table: name, type and description, 60 per page. search matches words in the column name or description.",
+            "Get the columns of one table: name, type and description, 60 per page. search matches the start of words in the column name or description.",
         parameters: strictObject({
             table_name: { type: "string", minLength: 1 },
             search: NULLABLE_STRING,
