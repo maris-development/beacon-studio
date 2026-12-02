@@ -1,9 +1,17 @@
 <script lang="ts">
     import { assistantT } from "../i18n";
     import type { DisplayMessage } from "../state/chat.svelte";
+    import { renderMarkdown } from "./markdown";
     import ToolCallRow from "./ToolCallRow.svelte";
 
     let { message }: { message: DisplayMessage } = $props();
+
+    const html = $derived.by(() => {
+        if (message.role === "assistant") {
+            return renderMarkdown(message.text);
+        }
+        return "";
+    });
 </script>
 
 <div class="message" class:user={message.role === "user"} data-state={message.state}>
@@ -12,7 +20,13 @@
     {/each}
     {#if message.text !== "" || message.state === "streaming" || (message.state !== "failed" && message.tools.length === 0)}
         <div class="bubble">
-            <span class="text">{message.text}</span>
+            {#if message.role === "assistant"}
+                <!-- renderMarkdown sanitizes the HTML. -->
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                <div class="markdown">{@html html}</div>
+            {:else}
+                <span class="text">{message.text}</span>
+            {/if}
             {#if message.state === "streaming" && message.text === ""}
                 <span class="typing" aria-hidden="true">...</span>
             {/if}
@@ -60,8 +74,86 @@
         color: var(--foreground);
         font-size: var(--font-size-sm);
         line-height: 1.4;
-        white-space: pre-wrap;
         overflow-wrap: anywhere;
+
+        .text {
+            white-space: pre-wrap;
+        }
+    }
+
+    .markdown {
+        > :global(:first-child) {
+            margin-top: 0;
+        }
+
+        > :global(:last-child) {
+            margin-bottom: 0;
+        }
+
+        :global(p),
+        :global(ul),
+        :global(ol),
+        :global(pre),
+        :global(blockquote),
+        :global(table) {
+            margin: 0.5rem 0;
+        }
+
+        :global(ul),
+        :global(ol) {
+            padding-left: 1.25rem;
+        }
+
+        :global(ul) {
+            list-style: disc;
+        }
+
+        :global(ol) {
+            list-style: decimal;
+        }
+
+        :global(code) {
+            font-family: var(--font-family-mono);
+            font-size: var(--font-size-xs);
+        }
+
+        :global(pre) {
+            padding: 0.5rem;
+            overflow-x: auto;
+            border-radius: var(--card-radius);
+            background: var(--background);
+        }
+
+        :global(blockquote) {
+            padding-left: 0.5rem;
+            border-left: 2px solid var(--border);
+            color: var(--muted-foreground);
+        }
+
+        :global(a) {
+            color: var(--primary);
+            text-decoration: underline;
+        }
+
+        :global(table) {
+            display: block;
+            overflow-x: auto;
+            border-collapse: collapse;
+            font-size: var(--font-size-xs);
+        }
+
+        :global(th),
+        :global(td) {
+            padding: 0.125rem 0.375rem;
+            border: 1px solid var(--border);
+            text-align: left;
+        }
+
+        :global(hr) {
+            margin: 0.5rem 0;
+            border: 0;
+            border-top: 1px solid var(--border);
+        }
     }
 
     .note {
