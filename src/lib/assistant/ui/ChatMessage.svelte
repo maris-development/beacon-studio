@@ -147,6 +147,7 @@
             padding: 0.125rem 0.375rem;
             border: 1px solid var(--border);
             text-align: left;
+            overflow-wrap: normal;
         }
 
         :global(hr) {
