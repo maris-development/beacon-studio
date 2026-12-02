@@ -27,8 +27,8 @@
             "arguments": "Argumentos"
         },
         "notice": {
-            "modelLimit": "El asistente se detuvo tras 8 llamadas al modelo. Pregunta de nuevo para continuar.",
-            "toolLimit": "El asistente se detuvo tras 16 llamadas a herramientas. Pregunta de nuevo para continuar.",
+            "modelLimit": "El asistente se detuvo tras 8 llamadas al modelo. La respuesta puede estar incompleta. Pregunta de nuevo para continuar.",
+            "toolLimit": "El asistente se detuvo tras 16 llamadas a herramientas. La respuesta puede estar incompleta. Pregunta de nuevo para continuar.",
             "repeatedErrors": "El asistente se detuvo tras tres llamadas fallidas a una herramienta.",
             "toolCallInText": "Este modelo escribió una llamada a herramienta como texto. No llama a herramientas de forma fiable. Prueba otro modelo."
         }

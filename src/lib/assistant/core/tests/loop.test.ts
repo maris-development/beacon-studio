@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    FINAL_NOTE,
     LOOP_LIMITS,
     looksLikeToolCallText,
     runLoop,
@@ -28,25 +29,31 @@ interface Fake {
     modelCalls: ChatMessage[][];
     toolRuns: ToolCall[];
     events: LoopEvent[];
+    toolOffers: boolean[];
 }
 
 function fake(
     results: ChatResult[] | ((index: number) => ChatResult),
-    outcome: (call: ToolCall, index: number) => ToolOutcome = () => ({ ok: true, content: "{}" })
+    outcome: (call: ToolCall, index: number) => ToolOutcome = () => ({ ok: true, content: "{}" }),
+    final: ChatResult = reply("")
 ): Fake {
     const state: Fake = {
         modelCalls: [],
         toolRuns: [],
         events: [],
+        toolOffers: [],
         deps: null as unknown as LoopDeps
     };
     state.deps = {
         tools: [],
-        callModel: async (messages, onText) => {
+        callModel: async (messages, onText, options) => {
             const index = state.modelCalls.length;
             state.modelCalls.push([...messages]);
+            state.toolOffers.push(options.tools);
             let result: ChatResult;
-            if (typeof results === "function") {
+            if (!options.tools) {
+                result = final;
+            } else if (typeof results === "function") {
                 result = results(index);
             } else {
                 result = results[index];
@@ -98,8 +105,55 @@ describe("runLoop", () => {
     it("stops at the model call limit", async () => {
         const f = fake((index) => reply("", [call(`c${index}`)]));
         const result = await runLoop(START, f.deps, { ...LOOP_LIMITS, modelCalls: 3 });
-        expect(f.modelCalls.length).toBe(3);
+        expect(f.toolOffers).toEqual([true, true, true, false]);
         expect(result.end).toBe("modelLimit");
+        expect(result.added[result.added.length - 1].role).toBe("tool");
+    });
+
+    it("asks for a final answer without tools at a limit", async () => {
+        const f = fake([reply("", [call("a"), call("b"), call("c")])], undefined, reply("Final."));
+        const result = await runLoop(START, f.deps, { ...LOOP_LIMITS, toolCalls: 2 });
+        expect(result.end).toBe("toolLimit");
+        expect(f.toolOffers).toEqual([true, false]);
+        const last = f.modelCalls[1];
+        expect(last[last.length - 1]).toEqual({ role: "user", content: FINAL_NOTE });
+        expect(result.added.map((m) => m.role)).toEqual([
+            "assistant",
+            "tool",
+            "tool",
+            "tool",
+            "assistant"
+        ]);
+        expect(result.added[4]).toEqual({ role: "assistant", content: "Final." });
+    });
+
+    it("asks for a final answer after repeated errors", async () => {
+        const f = fake(
+            (index) => reply("", [call(`c${index}`)]),
+            () => ({ ok: false, content: '{"error":"bad"}' }),
+            reply("The tool fails.")
+        );
+        const result = await runLoop(START, f.deps);
+        expect(result.end).toBe("repeatedErrors");
+        expect(result.added[result.added.length - 1]).toEqual({
+            role: "assistant",
+            content: "The tool fails."
+        });
+    });
+
+    it("keeps no tool calls of the final reply", async () => {
+        const f = fake([reply("", [call("a"), call("b")])], undefined, reply("Part.", [call("x")]));
+        const result = await runLoop(START, f.deps, { ...LOOP_LIMITS, toolCalls: 1 });
+        expect(result.added[result.added.length - 1]).toEqual({
+            role: "assistant",
+            content: "Part."
+        });
+        expect(f.toolRuns.map((c) => c.id)).toEqual(["a"]);
+    });
+
+    it("adds no message for an empty final reply", async () => {
+        const f = fake([reply("", [call("a"), call("b")])]);
+        const result = await runLoop(START, f.deps, { ...LOOP_LIMITS, toolCalls: 1 });
         expect(result.added[result.added.length - 1].role).toBe("tool");
     });
 
@@ -120,7 +174,7 @@ describe("runLoop", () => {
         const result = await runLoop(START, f.deps);
         expect(result.end).toBe("repeatedErrors");
         expect(f.toolRuns.length).toBe(3);
-        expect(f.modelCalls.length).toBe(3);
+        expect(f.toolOffers).toEqual([true, true, true, false]);
     });
 
     it("answers the other calls of the reply after repeated errors", async () => {

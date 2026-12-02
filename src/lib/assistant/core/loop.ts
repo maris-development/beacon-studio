@@ -9,7 +9,11 @@ export type LoopEnd = "done" | "modelLimit" | "toolLimit" | "repeatedErrors" | "
 
 export interface LoopDeps {
     tools: ToolDefinition[];
-    callModel(messages: ChatMessage[], onText: (delta: string) => void): Promise<ChatResult>;
+    callModel(
+        messages: ChatMessage[],
+        onText: (delta: string) => void,
+        options: { tools: boolean }
+    ): Promise<ChatResult>;
     runTool(call: ToolCall): Promise<ToolOutcome>;
     onEvent(event: LoopEvent): void;
 }
@@ -17,6 +21,9 @@ export interface LoopDeps {
 export const LOOP_LIMITS = { modelCalls: 8, toolCalls: 16, sameToolErrors: 3 };
 
 const NOT_RUN = JSON.stringify({ error: "Not run: the step limit is reached." });
+
+export const FINAL_NOTE =
+    "The step limit is reached. Answer now with the data that you have, and say what is missing. Do not call a tool.";
 
 function stripFence(text: string): string {
     const match = /^```[a-zA-Z]*\s*\n?([\s\S]*?)\n?```$/.exec(text);
@@ -62,11 +69,14 @@ export async function runLoop(
 
     while (true) {
         if (modelCalls >= limits.modelCalls) {
+            await finalAnswer(messages, added, deps);
             return { added, end: "modelLimit" };
         }
         modelCalls += 1;
-        const result = await deps.callModel([...messages, ...added], (delta) =>
-            deps.onEvent({ type: "text", delta })
+        const result = await deps.callModel(
+            [...messages, ...added],
+            (delta) => deps.onEvent({ type: "text", delta }),
+            { tools: true }
         );
         const calls = result.message.toolCalls ?? [];
         const assistant: ChatMessage = { role: "assistant", content: result.message.content };
@@ -86,6 +96,7 @@ export async function runLoop(
             const call = calls[index];
             if (toolCalls >= limits.toolCalls) {
                 answerUnrun(added, calls.slice(index));
+                await finalAnswer(messages, added, deps);
                 return { added, end: "toolLimit" };
             }
             toolCalls += 1;
@@ -105,9 +116,26 @@ export async function runLoop(
             }
             if (errorCount >= limits.sameToolErrors) {
                 answerUnrun(added, calls.slice(index + 1));
+                await finalAnswer(messages, added, deps);
                 return { added, end: "repeatedErrors" };
             }
         }
+    }
+}
+
+// A user note, because some chat templates refuse a late system message. The transcript never holds it.
+async function finalAnswer(
+    messages: ChatMessage[],
+    added: ChatMessage[],
+    deps: LoopDeps
+): Promise<void> {
+    const result = await deps.callModel(
+        [...messages, ...added, { role: "user", content: FINAL_NOTE }],
+        (delta) => deps.onEvent({ type: "text", delta }),
+        { tools: false }
+    );
+    if (result.message.content.trim() !== "") {
+        added.push({ role: "assistant", content: result.message.content });
     }
 }
 

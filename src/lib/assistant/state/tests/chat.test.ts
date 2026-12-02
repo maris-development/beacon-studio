@@ -329,16 +329,22 @@ describe("AssistantChat with tools", () => {
         const calls = Array.from({ length: 17 }, (_, i) => ({ ...CALL, id: `t${i}` }));
         const requests: ChatRequest[] = [];
         const chat = makeChat(
-            queued([toolReply(...calls), done("q2 answer")], requests),
+            queued([toolReply(...calls), done("Partial answer."), done("q2 answer")], requests),
             fakeToolkit()
         );
         await chat.send("q1");
         expect(chat.messages[1].notice).toBe("toolLimit");
         expect(chat.messages[1].state).toBe("done");
         expect(chat.messages[1].tools).toHaveLength(16);
+        expect(chat.messages[1].text).toBe("Partial answer.");
+        expect(requests[1].tools).toBeUndefined();
         await chat.send("q2");
-        const tools = requests[1].messages.filter((m) => m.role === "tool");
-        expect(tools).toHaveLength(17);
+        const history = requests[2].messages;
+        expect(history.filter((m) => m.role === "tool")).toHaveLength(17);
+        expect(history.filter((m) => m.role === "user").map((m) => m.content)).toEqual([
+            "q1",
+            "q2"
+        ]);
     });
 
     it("sends the tool definitions with each model call", async () => {

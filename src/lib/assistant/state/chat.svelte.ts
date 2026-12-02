@@ -139,16 +139,20 @@ export class AssistantChat {
         try {
             const result = await runLoop(messages, {
                 tools: tools ?? [],
-                callModel: async (history) => {
+                callModel: async (history, _onText, options) => {
+                    let offered: ToolDefinition[] | undefined;
+                    if (options.tools) {
+                        offered = tools;
+                    }
                     const step = await this.callModel(
                         provider,
                         history,
-                        tools,
+                        offered,
                         controller.signal,
                         reply
                     );
                     // The text before a tool call is a step note. The bubble shows only the answer.
-                    if ((step.message.toolCalls ?? []).length > 0) {
+                    if (options.tools && (step.message.toolCalls ?? []).length > 0) {
                         stepText = reply.text.trim() || stepText;
                         reply.text = "";
                     }
