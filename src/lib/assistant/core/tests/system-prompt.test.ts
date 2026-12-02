@@ -31,6 +31,13 @@ describe("systemPrompt", () => {
         expect(text).not.toContain("You have no tools yet");
     });
 
+    it("tells the model to follow next_offset", () => {
+        const text = systemPrompt({ appName: "X", answerLanguage: null, node: NODE });
+        expect(text).toContain(
+            "When a result has a next_offset and the user wants all items, call the tool again with that offset."
+        );
+    });
+
     it("says when no node is selected", () => {
         const text = systemPrompt({ appName: "X", answerLanguage: null, node: null });
         expect(text).toContain("No Beacon node is selected.");
