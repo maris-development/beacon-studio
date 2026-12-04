@@ -108,7 +108,9 @@ const DISQUALIFYING = [
     "accuracy",
     "long_name",
     "units",
-    "unit"
+    "unit",
+    // Darwin Core `verbatimLatitude` holds the source text, not degrees.
+    "verbatim"
 ];
 
 /**
@@ -132,6 +134,10 @@ const NAME_RULES: ReadonlyArray<{ axis: Axis; pattern: RegExp; score: number; wh
         score: 0.9,
         why: 'contains "longitude"'
     },
+
+    // Darwin Core joins a prefix to the word: `decimalLatitude`.
+    { axis: "lat", pattern: /latitude/, score: 0.8, why: 'name holds "latitude"' },
+    { axis: "lon", pattern: /longitude/, score: 0.8, why: 'name holds "longitude"' },
 
     { axis: "lat", pattern: /(^|[_\-. ])lat([_\-. ]|$)/, score: 0.85, why: 'has a "lat" token' },
     {
