@@ -11,7 +11,7 @@ interface FakeOptions {
     node?: HostNode | null;
     tables?: string[];
     comments?: Record<string, string>;
-    columns?: Record<string, { name: string; comment?: string }[]>;
+    columns?: Record<string, { name: string; comment?: string; type?: unknown }[]>;
     failing?: string[];
 }
 
@@ -43,7 +43,12 @@ function makeHost(options: FakeOptions) {
                     if (column.comment) {
                         metadata.comment = column.comment;
                     }
-                    return { name: column.name, data_type: "Float64", nullable: true, metadata };
+                    return {
+                        name: column.name,
+                        data_type: column.type ?? "Float64",
+                        nullable: true,
+                        metadata
+                    };
                 }),
                 metadata: tableMeta
             };
@@ -214,11 +219,117 @@ describe("metadata tools", () => {
         expect(ambiguous.ok).toBe(false);
     });
 
+    it("finds columns across tables by name and description", async () => {
+        const { host } = makeHost({
+            tables: ["a", "b", "c"],
+            columns: {
+                a: [{ name: "temp", comment: "Sea temperature" }, { name: "compartiment" }],
+                b: [{ name: "x", comment: "Time of the sample" }]
+            },
+            failing: ["c"]
+        });
+        const byName = await run(host, "search_columns", { search: "temp" });
+        expect(byName.body.tables).toEqual([
+            {
+                table: "a",
+                columns: [
+                    {
+                        name: "temp",
+                        type: "Float64",
+                        nullable: true,
+                        description: "Sea temperature"
+                    }
+                ]
+            }
+        ]);
+        const byDescription = await run(host, "search_columns", { search: "time", types: null });
+        expect(byDescription.body).toEqual({
+            total_matches: 1,
+            offset: 0,
+            next_offset: null,
+            unreadable_tables: ["c"],
+            tables: [
+                {
+                    table: "b",
+                    columns: [
+                        {
+                            name: "x",
+                            type: "Float64",
+                            nullable: true,
+                            description: "Time of the sample"
+                        }
+                    ]
+                }
+            ]
+        });
+    });
+
+    it("filters search_columns on the start of the type", async () => {
+        const { host } = makeHost({
+            tables: ["a"],
+            columns: {
+                a: [
+                    { name: "begindatum", type: { Timestamp: ["Nanosecond", null] } },
+                    { name: "datum", type: "Date32" },
+                    { name: "waarde" }
+                ]
+            }
+        });
+        const result = await run(host, "search_columns", { types: ["timestamp", "Date"] });
+        expect(result.body.tables[0].columns).toEqual([
+            { name: "begindatum", type: "Timestamp(Nanosecond)", nullable: true },
+            { name: "datum", type: "Date32", nullable: true }
+        ]);
+        const both = await run(host, "search_columns", { search: "datum", types: ["Date"] });
+        expect(both.body.total_matches).toBe(1);
+    });
+
+    it("needs a search or a type", async () => {
+        const { host } = makeHost({ tables: ["a"] });
+        for (const args of [{}, { search: " ", types: [] }]) {
+            const result = await run(host, "search_columns", args);
+            expect(result).toEqual({ ok: false, body: { error: "Give search, types or both." } });
+        }
+    });
+
+    it("pages search_columns by 50", async () => {
+        const columns = Array.from({ length: 30 }, (_, index) => ({ name: `c${index}` }));
+        const { host } = makeHost({ tables: ["a", "b"], columns: { a: columns, b: columns } });
+        const first = await run(host, "search_columns", { search: "c" });
+        expect(first.body).toMatchObject({ total_matches: 60, offset: 0, next_offset: 50 });
+        expect(first.body.tables.map((t: { columns: unknown[] }) => t.columns.length)).toEqual([
+            30, 20
+        ]);
+        const second = await run(host, "search_columns", { search: "c", offset: 50 });
+        expect(second.body.next_offset).toBeNull();
+        expect(second.body.tables).toHaveLength(1);
+        expect(second.body.tables[0].table).toBe("b");
+        expect(second.body.tables[0].columns[0].name).toBe("c20");
+    });
+
+    it("searches only column names with the permission off", async () => {
+        const { host } = makeHost({
+            tables: ["a"],
+            columns: {
+                a: [
+                    { name: "x", comment: "Time of the sample" },
+                    { name: "time_utc", comment: "UTC" }
+                ]
+            }
+        });
+        const off = { ...ALL_ON, descriptions: false };
+        const result = await run(host, "search_columns", { search: "time" }, off);
+        expect(result.body.tables).toEqual([
+            { table: "a", columns: [{ name: "time_utc", type: "Float64", nullable: true }] }
+        ]);
+    });
+
     it("gives a no-node error", async () => {
         const { host } = makeHost({ node: null });
         const calls: [string, object][] = [
             ["list_tables", {}],
             ["describe_table", { table_name: "a" }],
+            ["search_columns", { search: "x" }],
             ["list_datasets", {}]
         ];
         for (const [name, args] of calls) {

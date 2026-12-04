@@ -1,10 +1,13 @@
 import type { HostNode, StudioHost } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../registry";
+import type { ColumnInfo } from "../table-schema";
 import type { JsonSchema } from "../validate";
 
 const TABLE_PAGE = 50;
 const COLUMN_PAGE = 60;
+const MATCH_PAGE = 50;
+const MAX_TYPES = 10;
 const MAX_DESCRIPTION = 200;
 const DEFAULT_DATASETS = 20;
 const MAX_DATASETS = 50;
@@ -93,6 +96,39 @@ function withDescription<T extends object>(
     return row;
 }
 
+function columnMatches(words: string[], column: ColumnInfo, allowed: boolean): boolean {
+    if (allowed) {
+        return matches(words, column.name, column.description);
+    }
+    return matches(words, column.name);
+}
+
+function typePrefixes(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+    return value
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim().toLowerCase())
+        .filter((item) => item !== "");
+}
+
+function typeMatches(prefixes: string[], type: string): boolean {
+    if (prefixes.length === 0) {
+        return true;
+    }
+    const lower = type.toLowerCase();
+    return prefixes.some((prefix) => lower.startsWith(prefix));
+}
+
+function columnRow(column: ColumnInfo, allowed: boolean): object {
+    return withDescription(
+        { name: column.name, type: column.type, nullable: column.nullable },
+        column.description,
+        allowed
+    );
+}
+
 /** The read-only tools that find tables, columns and datasets on the current node. */
 export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry[] {
     const listTables: ToolEntry = {
@@ -147,12 +183,9 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             const schema = await cache.schema(node, table);
             const allowed = ctx.permissions.descriptions;
             const words = searchWords(args.search);
-            const columns = schema.columns.filter((column) => {
-                if (allowed) {
-                    return matches(words, column.name, column.description);
-                }
-                return matches(words, column.name);
-            });
+            const columns = schema.columns.filter((column) =>
+                columnMatches(words, column, allowed)
+            );
             const offset = offsetOf(args.offset);
             const page = columns.slice(offset, offset + COLUMN_PAGE);
             return withDescription(
@@ -161,13 +194,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                     total_columns: columns.length,
                     offset,
                     next_offset: nextOffset(offset, page.length, columns.length),
-                    columns: page.map((column) =>
-                        withDescription(
-                            { name: column.name, type: column.type, nullable: column.nullable },
-                            column.description,
-                            allowed
-                        )
-                    )
+                    columns: page.map((column) => columnRow(column, allowed))
                 },
                 schema.description,
                 allowed
@@ -199,5 +226,60 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
         }
     };
 
-    return [listTables, describeTable, listDatasets];
+    const searchColumns: ToolEntry = {
+        name: "search_columns",
+        description:
+            'Find columns in all tables of the current Beacon node, 50 per page. search matches the start of words in the column name or description. types matches the start of the column type, for example ["Timestamp", "Date"]. Give search, types or both.',
+        parameters: strictObject({
+            search: NULLABLE_STRING,
+            types: { type: ["array", "null"], items: { type: "string" }, maxItems: MAX_TYPES },
+            offset: NULLABLE_OFFSET
+        }),
+        readOnly: true,
+        async run(args, ctx) {
+            const node = requireNode(host);
+            const words = searchWords(args.search);
+            const types = typePrefixes(args.types);
+            if (words.length === 0 && types.length === 0) {
+                throw new ToolError("Give search, types or both.");
+            }
+            const allowed = ctx.permissions.descriptions;
+            const tables = await cache.tables(node);
+            const schemas = await cache.schemas(node, tables);
+            const found: { table: string; column: ColumnInfo }[] = [];
+            const unreadable: string[] = [];
+            for (const table of tables) {
+                const schema = schemas.get(table);
+                if (!schema) {
+                    unreadable.push(table);
+                    continue;
+                }
+                for (const column of schema.columns) {
+                    if (columnMatches(words, column, allowed) && typeMatches(types, column.type)) {
+                        found.push({ table, column });
+                    }
+                }
+            }
+            const offset = offsetOf(args.offset);
+            const page = found.slice(offset, offset + MATCH_PAGE);
+            const groups: { table: string; columns: object[] }[] = [];
+            for (const { table, column } of page) {
+                let group = groups[groups.length - 1];
+                if (!group || group.table !== table) {
+                    group = { table, columns: [] };
+                    groups.push(group);
+                }
+                group.columns.push(columnRow(column, allowed));
+            }
+            return {
+                total_matches: found.length,
+                offset,
+                next_offset: nextOffset(offset, page.length, found.length),
+                unreadable_tables: unreadable,
+                tables: groups
+            };
+        }
+    };
+
+    return [listTables, describeTable, searchColumns, listDatasets];
 }
