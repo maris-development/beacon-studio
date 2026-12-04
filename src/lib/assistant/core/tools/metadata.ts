@@ -229,7 +229,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
     const searchColumns: ToolEntry = {
         name: "search_columns",
         description:
-            'Find columns in all tables of the current Beacon node, 50 per page. search matches the start of words in the column name or description. types matches the start of the column type, for example ["Timestamp", "Date"]. Give search, types or both.',
+            'Find columns in all tables of the current Beacon node, 50 per page. search matches the start of words in the column name or description. types matches the start of the column type. Give search, types or both. With both, a column must match both. Column names can be in any language, so find time or date columns with types ["Timestamp", "Date"] and no search.',
         parameters: strictObject({
             search: NULLABLE_STRING,
             types: { type: ["array", "null"], items: { type: "string" }, maxItems: MAX_TYPES },
