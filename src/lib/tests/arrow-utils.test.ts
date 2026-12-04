@@ -175,10 +175,17 @@ describe("getColumnTextValues", () => {
 
         expect(ApacheArrowUtils.getColumnTextValues(table, "name")).toEqual([
             "alpha",
-            "Alpha",
             "charlie",
             "delta"
         ]);
+    });
+
+    it("treats values that differ only in case as one lowercase value", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray(["c", "B", "a", "D", "b"], new ApacheArrow.Utf8())
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "name")).toEqual(["a", "b", "c", "d"]);
     });
 
     it("reads a dictionary column", () => {

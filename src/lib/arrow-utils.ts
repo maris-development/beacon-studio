@@ -2,7 +2,7 @@ import * as ApacheArrow from "apache-arrow";
 import type { SortDirection } from "./util-types";
 import { alignLongitude, LongitudeRange, wrapLongitude } from "./geo/longitude";
 
-/** Plain alphabetical order. Full sensitivity gives a total order, also for "a" and "A". */
+/** Plain alphabetical order. */
 const textOrder = new Intl.Collator("en").compare;
 
 export class ApacheArrowUtils {
@@ -398,14 +398,15 @@ export class ApacheArrowUtils {
     }
 
     /**
-     * The unique values of a column as text, sorted A to Z.
+     * The unique values of a column as lowercase text, sorted A to Z.
      *
-     * Each present value counts as `String(value)`. Null, undefined and NaN are left out.
+     * Each present value counts as `String(value).toLowerCase()`, so values that differ
+     * only in case are one value. Null, undefined and NaN are left out.
      * The map gives each value a colour by its place in this list.
      *
      * @param table - The Apache Arrow table that holds the column.
      * @param column - The name of the column.
-     * @returns The unique values, in alphabetical order.
+     * @returns The unique lowercase values, in alphabetical order.
      * @throws If the specified column is not found in the table schema.
      */
     static getColumnTextValues<T extends ApacheArrow.TypeMap>(
@@ -424,7 +425,7 @@ export class ApacheArrowUtils {
             if (value === null || value === undefined) continue;
             if (typeof value === "number" && Number.isNaN(value)) continue;
 
-            unique.add(String(value));
+            unique.add(String(value).toLowerCase());
         }
 
         return [...unique].sort(textOrder);

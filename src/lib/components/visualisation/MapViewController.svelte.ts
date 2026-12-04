@@ -148,8 +148,8 @@ export class MapViewController {
     private rgbTable: Uint8Array = getRgbTable(DEFAULT_PALETTE_ID);
 
     /**
-     * The unique values of a non-numeric column, sorted A to Z. Null for a
-     * numeric column. A value takes the palette position of its place in this list.
+     * The unique lowercase values of a non-numeric column, sorted A to Z. Null for
+     * a numeric column. A value takes the palette position of its place in this list.
      */
     categoryValues: string[] | null = $state.raw(null);
 
@@ -788,9 +788,9 @@ export class MapViewController {
             return [this.rgbTable[0], this.rgbTable[1], this.rgbTable[2], 192];
         }
 
-        // A non-numeric value takes the palette position of its A to Z place.
+        // A non-numeric value takes the palette position of its A to Z place. Case does not count.
         if (this.categoryRank) {
-            const rank = this.categoryRank.get(String(value));
+            const rank = this.categoryRank.get(String(value).toLowerCase());
             if (rank === undefined) return [0, 0, 0, 0];
 
             const last = this.categoryRank.size - 1;
