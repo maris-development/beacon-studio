@@ -516,6 +516,11 @@ class QueryStore {
         return getArrowWorker().getColumnMinMax(entry.key, entry.table, column);
     }
 
+    /** The unique values of a column of a cached dataset as text, sorted A to Z. */
+    textValues(entry: DatasetEntry, column: string): Promise<string[]> {
+        return getArrowWorker().getColumnTextValues(entry.key, entry.table, column);
+    }
+
     /** Counts the rows of a cached dataset inside a ring of [lon, lat] pairs. */
     countInRing(
         entry: DatasetEntry,

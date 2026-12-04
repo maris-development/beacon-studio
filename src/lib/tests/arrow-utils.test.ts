@@ -163,3 +163,50 @@ describe("groupByCoordinate with missing values", () => {
         ).toHaveLength(2);
     });
 });
+
+describe("getColumnTextValues", () => {
+    it("returns the unique values sorted A to Z, without nulls", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray(
+                ["delta", "Alpha", null, "charlie", "alpha", "delta"],
+                new ApacheArrow.Utf8()
+            )
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "name")).toEqual([
+            "alpha",
+            "charlie",
+            "delta"
+        ]);
+    });
+
+    it("treats values that differ only in case as one lowercase value", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray(["c", "B", "a", "D", "b"], new ApacheArrow.Utf8())
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "name")).toEqual(["a", "b", "c", "d"]);
+    });
+
+    it("reads a dictionary column", () => {
+        const type = new ApacheArrow.Dictionary(new ApacheArrow.Utf8(), new ApacheArrow.Int32());
+        const table = new ApacheArrow.Table({
+            station: ApacheArrow.vectorFromArray(["b", "a", "b", null], type)
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "station")).toEqual(["a", "b"]);
+    });
+
+    it("keys a boolean as text", () => {
+        const table = new ApacheArrow.Table({
+            flag: ApacheArrow.vectorFromArray([true, false, true], new ApacheArrow.Bool())
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "flag")).toEqual(["false", "true"]);
+    });
+
+    it("throws on an unknown column", () => {
+        const table = ApacheArrow.tableFromArrays({ a: ["x"] });
+        expect(() => ApacheArrowUtils.getColumnTextValues(table, "b")).toThrow();
+    });
+});

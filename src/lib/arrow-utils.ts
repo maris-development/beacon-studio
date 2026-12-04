@@ -2,6 +2,9 @@ import * as ApacheArrow from "apache-arrow";
 import type { SortDirection } from "./util-types";
 import { alignLongitude, LongitudeRange, wrapLongitude } from "./geo/longitude";
 
+/** Plain alphabetical order. */
+const textOrder = new Intl.Collator("en").compare;
+
 export class ApacheArrowUtils {
     /**
      * Creates a deep clone of the provided value, attempting to preserve complex types such as Dates, Maps, and Sets.
@@ -392,6 +395,40 @@ export class ApacheArrowUtils {
 
         // An Int64 or Timestamp column holds bigints; callers expect numbers.
         return { min: Number(min), max: Number(max) };
+    }
+
+    /**
+     * The unique values of a column as lowercase text, sorted A to Z.
+     *
+     * Each present value counts as `String(value).toLowerCase()`, so values that differ
+     * only in case are one value. Null, undefined and NaN are left out.
+     * The map gives each value a colour by its place in this list.
+     *
+     * @param table - The Apache Arrow table that holds the column.
+     * @param column - The name of the column.
+     * @returns The unique lowercase values, in alphabetical order.
+     * @throws If the specified column is not found in the table schema.
+     */
+    static getColumnTextValues<T extends ApacheArrow.TypeMap>(
+        table: ApacheArrow.Table<T>,
+        column: string
+    ): string[] {
+        const vector: ApacheArrow.Vector | null = table.getChild(column);
+        if (!vector) throw new Error(`Column "${column}" not found in table schema.`);
+
+        const unique = new Set<string>();
+
+        for (let i = 0; i < vector.length; i++) {
+            if (!vector.isValid(i)) continue;
+
+            const value = vector.get(i);
+            if (value === null || value === undefined) continue;
+            if (typeof value === "number" && Number.isNaN(value)) continue;
+
+            unique.add(String(value).toLowerCase());
+        }
+
+        return [...unique].sort(textOrder);
     }
 
     /**
