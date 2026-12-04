@@ -309,6 +309,7 @@
                                 autoColorScaleMax={map.autoColorScaleMax}
                                 bind:palette={map.palette}
                                 bind:paletteReverse={map.paletteReverse}
+                                categories={map.categoryValues}
                             />
                         </div>
                     </div>

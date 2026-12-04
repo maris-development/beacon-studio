@@ -41,7 +41,6 @@ import type { Rendered } from "@/util-types";
 import MapPopupContent from "@/components/MapPopupContent.svelte";
 import {
     DEFAULT_PALETTE_ID,
-    DEFAULT_SOLID_PALETTE_ID,
     getColormap,
     getRgbTable,
     loadColormaps,
@@ -86,6 +85,8 @@ export class MapViewController {
     private table: ApacheArrow.Table | null = null;
     /** The column that the current deck.gl layer paints. */
     private renderedColumn: string | undefined = undefined;
+    /** The result that the colour scale was computed from. */
+    private renderedDatasetKey: string | null = null;
     /** False while a draw tool is active. See {@link setPicking}. */
     private pickingEnabled = true;
 
@@ -145,6 +146,20 @@ export class MapViewController {
      * `updateTriggers`, and reactivity here would redraw the map twice.
      */
     private rgbTable: Uint8Array = getRgbTable(DEFAULT_PALETTE_ID);
+
+    /**
+     * The unique values of a non-numeric column, sorted A to Z. Null for a
+     * numeric column. A value takes the palette position of its place in this list.
+     */
+    categoryValues: string[] | null = $state.raw(null);
+
+    /**
+     * The place of each value in {@link categoryValues}. `getFillColor` runs once
+     * per row, so it reads this plain map and no rune.
+     */
+    private categoryRank: Map<string, number> | null = null;
+    /** Counts the builds of {@link categoryRank}, for the deck.gl update trigger. */
+    private categoryVersion = 0;
 
     /**
      * The coordinate pair that the block stores, or null to detect it. See
@@ -632,21 +647,16 @@ export class MapViewController {
         this.renderedColumn = this.selectedDataColumnName;
 
         // A new column has its own range. Clear any custom bounds, so the legend
-        // inputs go back to "auto", and refresh what "auto" resolves to.
+        // inputs go back to "auto".
         if (columnChanged) {
             this.colorScaleMin = null;
             this.colorScaleMax = null;
+        }
 
-            // A gradient palette has no meaning on a non-numeric column. Fall back
-            // to solid blue, but leave an already-solid palette alone.
-            const isNumeric = plottableColumns(this.entry?.table ?? this.table!).some(
-                (column) => column.name === this.selectedDataColumnName && column.kind === "number"
-            );
-
-            if (!isNumeric && !getColormap(this.palette).solid) {
-                this.palette = DEFAULT_SOLID_PALETTE_ID;
-            }
-
+        // A new result can hold new text values, which need a place on the palette.
+        const datasetKey = this.entry?.key ?? null;
+        if (columnChanged || datasetKey !== this.renderedDatasetKey) {
+            this.renderedDatasetKey = datasetKey;
             await this.refreshAutoColorScale();
         }
 
@@ -681,9 +691,32 @@ export class MapViewController {
      * falls back to it while the field is empty.
      */
     private async refreshAutoColorScale(): Promise<void> {
-        if (!this.entry || !this.selectedDataColumnName) return;
+        const entry = this.entry;
+        const column = this.selectedDataColumnName;
+        if (!entry || !column) return;
 
-        const minMax = await queryStore.minMax(this.entry, this.selectedDataColumnName);
+        const isNumeric = plottableColumns(entry.table).some(
+            (candidate) => candidate.name === column && candidate.kind === "number"
+        );
+
+        if (!isNumeric) {
+            const values = await queryStore.textValues(entry, column);
+            // A newer column or result replaced this one during the await.
+            if (entry !== this.entry || column !== this.selectedDataColumnName) return;
+
+            // eslint-disable-next-line svelte/prefer-svelte-reactivity
+            this.categoryRank = new Map(values.map((value, index) => [value, index]));
+            this.categoryVersion++;
+            this.categoryValues = values;
+            return;
+        }
+
+        this.categoryRank = null;
+        this.categoryVersion++;
+        this.categoryValues = null;
+
+        const minMax = await queryStore.minMax(entry, column);
+        if (entry !== this.entry || column !== this.selectedDataColumnName) return;
 
         // Round the range for the legend inputs. A float column gives values like
         // 27.856000900268555, which fills the field and tells the user nothing.
@@ -716,7 +749,8 @@ export class MapViewController {
                     this.paletteReverse,
                     this.effectiveColorScaleMin,
                     this.effectiveColorScaleMax,
-                    this.selectedDataColumnName
+                    this.selectedDataColumnName,
+                    this.categoryVersion
                 ]
             }
         });
@@ -749,10 +783,24 @@ export class MapViewController {
             return [0, 0, 0, 0];
         }
 
-        // A solid palette paints every present value the same colour. This is also
-        // the only path for a non-numeric column, whose values cannot feed the scale.
+        // A solid palette paints every present value the same colour.
         if (getColormap(this.palette).solid) {
             return [this.rgbTable[0], this.rgbTable[1], this.rgbTable[2], 192];
+        }
+
+        // A non-numeric value takes the palette position of its A to Z place.
+        if (this.categoryRank) {
+            const rank = this.categoryRank.get(String(value));
+            if (rank === undefined) return [0, 0, 0, 0];
+
+            const last = this.categoryRank.size - 1;
+            const offset = paletteIndex(rank, 0, last, this.paletteReverse) * 3;
+            return [
+                this.rgbTable[offset],
+                this.rgbTable[offset + 1],
+                this.rgbTable[offset + 2],
+                192
+            ];
         }
 
         if (typeof value !== "number") return [0, 0, 0, 0];

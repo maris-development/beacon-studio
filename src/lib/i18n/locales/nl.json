@@ -972,7 +972,8 @@
         "minimum": "Minimum",
         "maximum": "Maximum",
         "minimumTitle": "De waarde links op de schaal",
-        "maximumTitle": "De waarde rechts op de schaal"
+        "maximumTitle": "De waarde rechts op de schaal",
+        "categoryCount": "{count, plural, one {# waarde} other {# waarden}}, gesorteerd van A tot Z"
     },
     "geo": {
         "area": {

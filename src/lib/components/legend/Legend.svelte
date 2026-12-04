@@ -13,7 +13,7 @@
     import { Input } from "../ui/input";
     import { Label } from "../ui/label";
     import PalettePicker from "@/components/palette/PalettePicker.svelte";
-    import { loadColormaps, samplePalette } from "@/colors/palettes";
+    import { getColorTable, loadColormaps, paletteIndex, samplePalette } from "@/colors/palettes";
     import { COLOR_SCALE_BLIPS } from "./legend-defaults";
     import { onMount } from "svelte";
     import { t } from "@/i18n";
@@ -24,7 +24,8 @@
         autoColorScaleMin,
         autoColorScaleMax,
         palette = $bindable(""),
-        paletteReverse = $bindable(false)
+        paletteReverse = $bindable(false),
+        categories = null
     }: {
         /** Null shows the field empty ("auto") and paints with the matching auto bound. */
         colorScaleMin?: number | null;
@@ -34,6 +35,8 @@
         autoColorScaleMax: number;
         palette?: string;
         paletteReverse?: boolean;
+        /** The A to Z values of a non-numeric column. Null for a numeric column. */
+        categories?: string[] | null;
     } = $props();
 
     /** An empty field means "auto", which falls back to the column's actual range. */
@@ -66,6 +69,8 @@
     const strip = $derived.by(() => {
         void palettesLoaded;
 
+        if (categories) return categoryStrip(categories);
+
         const min = colorScaleMin ?? autoColorScaleMin;
         const max = colorScaleMax ?? autoColorScaleMax;
 
@@ -78,6 +83,29 @@
             value: Math.round((min + index * step) * 100) / 100
         }));
     });
+
+    /**
+     * One block per value, at most {@link COLOR_SCALE_BLIPS}. Each block takes the
+     * colour that the map gives its value, and shows the value on hover.
+     */
+    function categoryStrip(values: string[]): { color: string; value: string }[] {
+        const table = getColorTable(palette);
+        const last = values.length - 1;
+        const blocks = Math.min(values.length, COLOR_SCALE_BLIPS);
+        const result: { color: string; value: string }[] = [];
+
+        for (let block = 0; block < blocks; block++) {
+            let rank = 0;
+            if (blocks > 1) rank = Math.round((block * last) / (blocks - 1));
+
+            result.push({
+                color: table[paletteIndex(rank, 0, last, paletteReverse)],
+                value: values[rank]
+            });
+        }
+
+        return result;
+    }
 </script>
 
 <div class="legend">
@@ -96,37 +124,41 @@
         <Label for="legendReverse">{$t("palette.reverse")}</Label>
     </div>
 
-    <div class="range">
-        <div class="field">
-            <Label size="sm" for="colorScaleMin">{$t("legend.minimum")}</Label>
-            <Input
-                type="number"
-                step="any"
-                name="colorScaleMin"
-                id="colorScaleMin"
-                value={colorScaleMin ?? ""}
-                placeholder={$t("visualisation.auto")}
-                oninput={(event) => (colorScaleMin = numberOrNull(event.currentTarget.value))}
-                title={$t("legend.minimumTitle")}
-            />
-        </div>
+    {#if categories}
+        <p class="categories">{$t("legend.categoryCount", { count: categories.length })}</p>
+    {:else}
+        <div class="range">
+            <div class="field">
+                <Label size="sm" for="colorScaleMin">{$t("legend.minimum")}</Label>
+                <Input
+                    type="number"
+                    step="any"
+                    name="colorScaleMin"
+                    id="colorScaleMin"
+                    value={colorScaleMin ?? ""}
+                    placeholder={$t("visualisation.auto")}
+                    oninput={(event) => (colorScaleMin = numberOrNull(event.currentTarget.value))}
+                    title={$t("legend.minimumTitle")}
+                />
+            </div>
 
-        <div class="field">
-            <Label size="sm" for="colorScaleMax">{$t("legend.maximum")}</Label>
-            <Input
-                type="number"
-                step="any"
-                name="colorScaleMax"
-                id="colorScaleMax"
-                value={colorScaleMax ?? ""}
-                placeholder={$t("visualisation.auto")}
-                oninput={(event) => (colorScaleMax = numberOrNull(event.currentTarget.value))}
-                title={$t("legend.maximumTitle")}
-            />
+            <div class="field">
+                <Label size="sm" for="colorScaleMax">{$t("legend.maximum")}</Label>
+                <Input
+                    type="number"
+                    step="any"
+                    name="colorScaleMax"
+                    id="colorScaleMax"
+                    value={colorScaleMax ?? ""}
+                    placeholder={$t("visualisation.auto")}
+                    oninput={(event) => (colorScaleMax = numberOrNull(event.currentTarget.value))}
+                    title={$t("legend.maximumTitle")}
+                />
+            </div>
         </div>
-    </div>
+    {/if}
 
-    <div class="colors" style="--blips: {COLOR_SCALE_BLIPS};">
+    <div class="colors" style="--blips: {strip.length};">
         <div class="colors-fill" aria-hidden="true">
             {#each strip as block, index (index)}
                 <span class="color-fill" style="background-color: {block.color};"></span>
@@ -159,6 +191,12 @@
             align-items: center;
             gap: 0.375rem;
             font-size: var(--font-size-sm);
+        }
+
+        .categories {
+            margin: 0;
+            font-size: var(--font-size-xs);
+            color: var(--muted-foreground);
         }
 
         // Two equal columns that may shrink. A long value must not widen the box.
