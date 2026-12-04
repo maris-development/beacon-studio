@@ -273,6 +273,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             }
             return {
                 total_matches: found.length,
+                total_tables: new Set(found.map((match) => match.table)).size,
                 offset,
                 next_offset: nextOffset(offset, page.length, found.length),
                 unreadable_tables: unreadable,

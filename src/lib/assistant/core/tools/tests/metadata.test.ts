@@ -245,6 +245,7 @@ describe("metadata tools", () => {
         const byDescription = await run(host, "search_columns", { search: "time", types: null });
         expect(byDescription.body).toEqual({
             total_matches: 1,
+            total_tables: 1,
             offset: 0,
             next_offset: null,
             unreadable_tables: ["c"],
@@ -305,6 +306,17 @@ describe("metadata tools", () => {
         expect(second.body.tables).toHaveLength(1);
         expect(second.body.tables[0].table).toBe("b");
         expect(second.body.tables[0].columns[0].name).toBe("c20");
+    });
+
+    it("counts the tables of all pages in total_tables", async () => {
+        const columns = Array.from({ length: 30 }, (_, index) => ({ name: `c${index}` }));
+        const { host } = makeHost({
+            tables: ["a", "b", "c", "d"],
+            columns: { a: columns, b: columns, c: columns, d: [{ name: "other" }] }
+        });
+        const first = await run(host, "search_columns", { search: "c" });
+        expect(first.body.tables).toHaveLength(2);
+        expect(first.body.total_tables).toBe(3);
     });
 
     it("searches only column names with the permission off", async () => {
