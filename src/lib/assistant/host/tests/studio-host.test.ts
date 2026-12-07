@@ -56,6 +56,11 @@ vi.mock("@/beacon-api/client", async (importOriginal) => {
     };
 });
 
+const navigation = vi.hoisted(() => ({ goto: vi.fn(async () => {}) }));
+
+vi.mock("$app/navigation", () => ({ goto: navigation.goto }));
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+
 const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the query.";
 
 const FILTERED: QueryDraft = {
@@ -104,16 +109,36 @@ describe("studioBuilder", () => {
         workspace.destroy();
     });
 
-    it("gives no block without the workbench", () => {
+    it("gives no block without a page", () => {
         workspace.addBlock();
         expect(studioBuilder.page()).toBeNull();
         expect(activePageId()).toBeNull();
         expect(studioBuilder.block()).toBeNull();
+    });
 
+    it("block() reads the map page", () => {
+        const added = workspace.addBlock("Query M");
         attach("map");
         expect(studioBuilder.page()).toBe("map");
         expect(activePageId()).toBe("map");
-        expect(studioBuilder.block()).toBeNull();
+        expect(studioBuilder.block()?.id).toBe(added.id);
+    });
+
+    it("keeps the writes on the workbench", () => {
+        const added = workspace.addBlock();
+        attach("map");
+        expect(() => studioBuilder.writeSql(added.id, "SELECT 1")).toThrow(ToolError);
+        expect(() => studioBuilder.addSqlBlock("SELECT 1")).toThrow(ToolError);
+    });
+
+    it("openView navigates to the view", async () => {
+        navigation.goto.mockClear();
+        await studioBuilder.openView("table");
+        expect(navigation.goto).toHaveBeenCalledWith("/visualisations/table-explorer");
+        await studioBuilder.openView("map");
+        expect(navigation.goto).toHaveBeenLastCalledWith("/visualisations/map-viewer");
+        await studioBuilder.openView("chart");
+        expect(navigation.goto).toHaveBeenLastCalledWith("/visualisations/chart-explorer");
     });
 
     it("reads the active block", async () => {

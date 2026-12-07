@@ -29,6 +29,9 @@ export interface StudioHost {
 
 export type PageId = "workbench" | "map" | "table" | "chart";
 
+/** A result view of a query. Each is also a page id. */
+export type ViewId = "map" | "table" | "chart";
+
 export interface BuilderBlock {
     id: string;
     name: string;
@@ -60,6 +63,8 @@ export interface BuilderHost {
     runReason(blockId: string): string | null;
     /** Runs a preview of the block on its node: 100 rows and 30 seconds at most. Throws `ToolError` on a timeout or a stop. */
     preview(blockId: string, signal: AbortSignal): Promise<PreviewRows>;
+    /** Navigates to the view of the active block. */
+    openView(view: ViewId): Promise<void>;
 }
 
 /** How the host reads a column: Arrow gives a date and a timestamp as epoch milliseconds. */

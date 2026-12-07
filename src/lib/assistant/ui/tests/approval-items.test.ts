@@ -29,3 +29,16 @@ describe("approvalItems", () => {
         ]);
     });
 });
+
+describe("approvalItems for a view", () => {
+    it("gives one item for every permission set", () => {
+        const sets = [
+            DEFAULT_PERMISSIONS,
+            { ...DEFAULT_PERMISSIONS, statistics: true, rows: true, count: true },
+            { ...DEFAULT_PERMISSIONS, statistics: false, rows: false, count: false }
+        ];
+        for (const permissions of sets) {
+            expect(approvalItems("view", permissions)).toEqual(["approval.item.view"]);
+        }
+    });
+});

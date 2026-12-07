@@ -1,3 +1,5 @@
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
 import { makeBeaconClient } from "@/beacon-api/client";
 import { SQLQueryBuilder } from "@/beacon-api/query";
 import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
@@ -20,7 +22,8 @@ import type {
     HostNode,
     PageId,
     PreviewRows,
-    StudioHost
+    StudioHost,
+    ViewId
 } from "../core/host-api";
 import { ToolError } from "../core/registry";
 import { PREVIEW_LIMIT } from "../core/summarise";
@@ -183,10 +186,19 @@ export function activePageId(): PageId | null {
     return getActivePage()?.page ?? null;
 }
 
-function attachedWorkspace(): QueryWorkspace | null {
+// The workspace of the page that shows now, on every page.
+function pageWorkspace(): QueryWorkspace | null {
     const active = getActivePage();
-    if (active?.page === "workbench" && active.workspace instanceof QueryWorkspace) {
+    if (active && active.workspace instanceof QueryWorkspace) {
         return active.workspace;
+    }
+    return null;
+}
+
+// Only the workbench takes writes.
+function attachedWorkspace(): QueryWorkspace | null {
+    if (getActivePage()?.page === "workbench") {
+        return pageWorkspace();
     }
     return null;
 }
@@ -238,12 +250,18 @@ function mappedActiveBlock(workspace: QueryWorkspace, blockId: string): BuilderB
     return result;
 }
 
+const VIEW_PATHS = {
+    map: "/visualisations/map-viewer",
+    table: "/visualisations/table-explorer",
+    chart: "/visualisations/chart-explorer"
+} as const satisfies Record<ViewId, string>;
+
 export const studioBuilder: BuilderHost = {
     page() {
         return activePageId();
     },
     block() {
-        const workspace = attachedWorkspace();
+        const workspace = pageWorkspace();
         if (!workspace) {
             return null;
         }
@@ -375,6 +393,9 @@ export const studioBuilder: BuilderHost = {
             }
             return previewRowsOf(result);
         });
+    },
+    async openView(view) {
+        await goto(resolve(VIEW_PATHS[view]));
     },
     async countRows(blockId, signal) {
         const workspace = requireWorkspace();

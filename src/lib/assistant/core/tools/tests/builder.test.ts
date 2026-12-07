@@ -109,7 +109,8 @@ function makeBuilder(
         addSqlBlock: (sql) => makeBlock({ sql }),
         requireFilter: () => false,
         runReason: () => null,
-        preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
+        preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false }),
+        openView: async () => {}
     };
     return { builder, writes, counts, builderBlockCalls: () => builderBlockCalls };
 }
@@ -578,6 +579,7 @@ describe("builder tools", () => {
             "search_columns",
             "list_datasets",
             "list_functions",
+            "show_view",
             "get_query",
             "get_query_sql",
             "set_table",
@@ -593,7 +595,8 @@ describe("builder tools", () => {
             "describe_table",
             "search_columns",
             "list_datasets",
-            "list_functions"
+            "list_functions",
+            "show_view"
         ]);
     });
 

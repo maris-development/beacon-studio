@@ -22,6 +22,7 @@ import { INCOMPLETE_ERROR, requireWorkbench, resolveColumn, strictObject } from 
 import { columnValuesTools, metadataTools, resolveTable } from "./metadata";
 import { previewTools } from "./preview";
 import { sqlTools } from "./sql";
+import { viewTools } from "./views";
 
 const MAX_COLUMNS = 100;
 const MAX_FILTERS = 10;
@@ -373,6 +374,9 @@ export function toolsForPage(
     const tools = metadataTools(host, cache);
     if (permissions.statistics) {
         tools.push(...columnValuesTools(host, cache));
+    }
+    if (builder.page()) {
+        tools.push(...viewTools(builder));
     }
     if (builder.page() !== "workbench") {
         return tools;

@@ -1,6 +1,6 @@
 <script lang="ts">
     import Button from "@/components/buttons/Button.svelte";
-    import { assistantT } from "../i18n";
+    import { assistantT, type AssistantMessageKey } from "../i18n";
     import { approvalItems } from "./approval-items";
     import { assistantChat, type ToolRow } from "../state/chat.svelte";
     import { assistantConfig } from "../state/config";
@@ -24,13 +24,24 @@
             .join(", ")
     );
 
-    const title = $derived(
-        $assistantT(
-            approval.request.kind === "preview"
-                ? "approval.title.preview"
-                : "approval.title.columnValues"
-        )
-    );
+    const titleKey = $derived.by((): AssistantMessageKey => {
+        const { kind, view } = approval.request;
+        if (kind === "preview") {
+            return "approval.title.preview";
+        }
+        if (kind === "view") {
+            if (view === "map") {
+                return "approval.title.viewMap";
+            }
+            if (view === "table") {
+                return "approval.title.viewTable";
+            }
+            return "approval.title.viewChart";
+        }
+        return "approval.title.columnValues";
+    });
+
+    const title = $derived($assistantT(titleKey));
 
     function openSettings() {
         assistantWindow.update((state) => ({ ...state, view: "settings" }));
@@ -51,6 +62,9 @@
             <summary>{$assistantT("approval.json")}</summary>
             <pre class="statement">{approval.request.json}</pre>
         </details>
+    {/if}
+    {#if approval.request.kind === "view"}
+        <p class="node">{$assistantT("approval.viewRun")}</p>
     {/if}
     <p class="sends">{$assistantT("approval.sends", { host, items })}</p>
     <button type="button" class="settings-link" onclick={openSettings}>

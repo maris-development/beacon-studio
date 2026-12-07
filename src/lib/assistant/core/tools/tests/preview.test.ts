@@ -76,7 +76,8 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
                 return options.preview(id, signal);
             }
             return Promise.resolve(RESULT);
-        }
+        },
+        openView: async () => {}
     };
     return { builder, previews };
 }

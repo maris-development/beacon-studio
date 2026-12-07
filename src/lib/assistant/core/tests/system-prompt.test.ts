@@ -79,3 +79,16 @@ describe("systemPrompt", () => {
         }
     });
 });
+
+describe("show_view line", () => {
+    it("names show_view on every page with a page", () => {
+        for (const page of ["workbench", "map", "table", "chart"] as const) {
+            const text = systemPrompt({ appName: "X", answerLanguage: null, node: NODE, page });
+            expect(text).toContain(
+                "To show a result, call show_view. The user must approve it, and Studio runs the full query."
+            );
+        }
+        const text = systemPrompt({ appName: "X", answerLanguage: null, node: NODE, page: null });
+        expect(text).not.toContain("show_view");
+    });
+});
