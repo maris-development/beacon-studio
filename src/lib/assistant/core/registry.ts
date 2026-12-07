@@ -1,9 +1,20 @@
 import type { AssistantPermissions, ToolCall, ToolDefinition, ToolOutcome } from "./types";
 import { validateArgs, type JsonSchema } from "./validate";
 
+export const DENIED_ERROR = "The user did not approve.";
+
+export interface ApprovalRequest {
+    kind: "preview" | "columnValues";
+    node: string;
+    // The SQL text, one entry for each request that will run.
+    statements: string[];
+    json: string | null;
+}
+
 export interface ToolContext {
     permissions: AssistantPermissions;
     signal: AbortSignal;
+    approve(request: ApprovalRequest): Promise<boolean>;
 }
 
 export interface ToolEntry {

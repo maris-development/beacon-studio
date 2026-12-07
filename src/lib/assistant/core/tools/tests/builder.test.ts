@@ -113,7 +113,11 @@ function makeBuilder(
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}) {
     const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
-    const ctx: ToolContext = { permissions: COUNT_ON, signal: new AbortController().signal };
+    const ctx: ToolContext = {
+        permissions: COUNT_ON,
+        signal: new AbortController().signal,
+        approve: async () => false
+    };
     const outcome = await runToolCall(
         tools,
         { id: "c", name, arguments: JSON.stringify(args) },
@@ -519,7 +523,11 @@ describe("builder tools", () => {
         const outcome = await runToolCall(
             tools,
             { id: "c", name: "count_rows", arguments: "{}" },
-            { permissions: PERMISSIONS, signal: new AbortController().signal }
+            {
+                permissions: PERMISSIONS,
+                signal: new AbortController().signal,
+                approve: async () => false
+            }
         );
         expect(outcome.ok).toBe(false);
         expect(JSON.parse(outcome.content).error).toBe(

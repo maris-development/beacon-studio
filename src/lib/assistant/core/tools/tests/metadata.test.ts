@@ -75,7 +75,11 @@ const ALL_ON: AssistantPermissions = {
 
 async function run(host: StudioHost, name: string, args: unknown, permissions = ALL_ON) {
     const tools = metadataTools(host, new MetadataCache(host));
-    const ctx: ToolContext = { permissions, signal: new AbortController().signal };
+    const ctx: ToolContext = {
+        permissions,
+        signal: new AbortController().signal,
+        approve: async () => false
+    };
     const outcome = await runToolCall(
         tools,
         { id: "c", name, arguments: JSON.stringify(args) },

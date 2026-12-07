@@ -33,6 +33,25 @@
             "toolCallInText": "Questo modello ha scritto una chiamata a uno strumento come testo. Non chiama gli strumenti in modo affidabile. Prova un altro modello."
         }
     },
+    "approval": {
+        "title": {
+            "preview": "Eseguire un'anteprima di questa query?",
+            "columnValues": "Leggere i valori di questa colonna?"
+        },
+        "node": "Nodo: {node}",
+        "json": "JSON della query",
+        "sends": "{host} riceve: {items}.",
+        "item": {
+            "count": "il numero di righe e i nomi delle colonne",
+            "statistics": "minimo, massimo e numero di nulli della colonna",
+            "rows": "fino a 20 righe"
+        },
+        "settings": "Cambia cosa riceve il modello",
+        "approve": "Approva",
+        "deny": "Nega",
+        "approved": "Approvato",
+        "denied": "Negato"
+    },
     "settings": {
         "info": "Maggiori informazioni",
         "preset": {

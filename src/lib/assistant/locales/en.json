@@ -33,6 +33,25 @@
             "toolCallInText": "This model wrote a tool call as text. It does not call tools reliably. Try another model."
         }
     },
+    "approval": {
+        "title": {
+            "preview": "Run a preview of this query?",
+            "columnValues": "Read the values of this column?"
+        },
+        "node": "Node: {node}",
+        "json": "Query JSON",
+        "sends": "{host} gets: {items}.",
+        "item": {
+            "count": "the row count and column names",
+            "statistics": "column min, max and null count",
+            "rows": "up to 20 rows"
+        },
+        "settings": "Change what the model gets",
+        "approve": "Approve",
+        "deny": "Deny",
+        "approved": "Approved",
+        "denied": "Denied"
+    },
     "settings": {
         "info": "More information",
         "preset": {

@@ -33,6 +33,25 @@
             "toolCallInText": "Dit model schreef een toolaanroep als tekst. Het roept tools niet betrouwbaar aan. Probeer een ander model."
         }
     },
+    "approval": {
+        "title": {
+            "preview": "Een voorbeeld van deze query uitvoeren?",
+            "columnValues": "De waarden van deze kolom lezen?"
+        },
+        "node": "Node: {node}",
+        "json": "Query-JSON",
+        "sends": "{host} krijgt: {items}.",
+        "item": {
+            "count": "het aantal rijen en de kolomnamen",
+            "statistics": "minimum, maximum en aantal nulls van de kolom",
+            "rows": "maximaal 20 rijen"
+        },
+        "settings": "Wijzig wat het model krijgt",
+        "approve": "Goedkeuren",
+        "deny": "Weigeren",
+        "approved": "Goedgekeurd",
+        "denied": "Geweigerd"
+    },
     "settings": {
         "info": "Meer informatie",
         "preset": {

@@ -33,6 +33,25 @@
             "toolCallInText": "Este modelo escribió una llamada a herramienta como texto. No llama a herramientas de forma fiable. Prueba otro modelo."
         }
     },
+    "approval": {
+        "title": {
+            "preview": "¿Ejecutar una vista previa de esta consulta?",
+            "columnValues": "¿Leer los valores de esta columna?"
+        },
+        "node": "Nodo: {node}",
+        "json": "JSON de la consulta",
+        "sends": "{host} recibe: {items}.",
+        "item": {
+            "count": "el número de filas y los nombres de columna",
+            "statistics": "mínimo, máximo y número de nulos de la columna",
+            "rows": "hasta 20 filas"
+        },
+        "settings": "Cambiar lo que recibe el modelo",
+        "approve": "Aprobar",
+        "deny": "Denegar",
+        "approved": "Aprobado",
+        "denied": "Denegado"
+    },
     "settings": {
         "info": "Más información",
         "preset": {

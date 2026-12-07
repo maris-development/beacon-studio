@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AssistantChat, type Toolkit } from "../chat.svelte";
+import { DENIED_ERROR, type ApprovalRequest } from "../../core/registry";
 import {
     ProviderError,
     type ChatRequest,
@@ -257,7 +258,14 @@ describe("AssistantChat with tools", () => {
         await chat.send("tables?");
         const reply = chat.messages[1];
         expect(reply.tools).toEqual([
-            { id: "t1", name: "list_tables", args: "{}", state: "done", error: null }
+            {
+                id: "t1",
+                name: "list_tables",
+                args: "{}",
+                state: "done",
+                error: null,
+                approval: null
+            }
         ]);
         expect(reply.text).toBe("Two tables.");
         expect(reply.state).toBe("done");
@@ -489,5 +497,96 @@ describe("AssistantChat with tools", () => {
         await chat.send("q2");
         expect(asked).toBe(2);
         expect(requests[1].tools?.map((tool) => tool.name)).toEqual(["tool_2"]);
+    });
+
+    describe("approval", () => {
+        const REQUEST: ApprovalRequest = {
+            kind: "preview",
+            node: "Node A",
+            statements: ["SELECT 1"],
+            json: null
+        };
+
+        function approvalToolkit(seen: { answer: boolean | null } = { answer: null }): Toolkit {
+            return {
+                definitions: [DEFINITION],
+                run: async (_call, _signal, approve) => {
+                    seen.answer = await approve(REQUEST);
+                    if (!seen.answer) {
+                        return { ok: false, content: JSON.stringify({ error: DENIED_ERROR }) };
+                    }
+                    return { ok: true, content: "{}" };
+                }
+            };
+        }
+
+        function approvalChat(requests: ChatRequest[] = [], toolkit = approvalToolkit()) {
+            return makeChat(queued([toolReply(CALL), done("end")], requests), toolkit);
+        }
+
+        it("shows an approval on the tool row", async () => {
+            const chat = approvalChat();
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            const row = chat.messages[1].tools[0];
+            expect(row.approval?.state).toBe("waiting");
+            expect(row.approval?.request).toEqual(REQUEST);
+            chat.answerApproval(row.id, true);
+            await turn;
+        });
+
+        it("runs the tool after an approval", async () => {
+            const seen = { answer: null as boolean | null };
+            const chat = approvalChat([], approvalToolkit(seen));
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            chat.answerApproval(chat.messages[1].tools[0].id, true);
+            await turn;
+            const row = chat.messages[1].tools[0];
+            expect(seen.answer).toBe(true);
+            expect(row.approval?.state).toBe("approved");
+            expect(row.state).toBe("done");
+            expect(chat.waitingApproval).toBe(false);
+        });
+
+        it("returns the deny error", async () => {
+            const requests: ChatRequest[] = [];
+            const chat = approvalChat(requests);
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            chat.answerApproval(chat.messages[1].tools[0].id, false);
+            await turn;
+            const row = chat.messages[1].tools[0];
+            expect(row.approval?.state).toBe("denied");
+            expect(row.state).toBe("failed");
+            const toolMessage = requests[1].messages.find((m) => m.role === "tool");
+            expect(toolMessage?.content).toBe('{"error":"The user did not approve."}');
+            expect(chat.messages[1].text).toBe("end");
+        });
+
+        it("a stop denies a waiting approval", async () => {
+            const seen = { answer: null as boolean | null };
+            const chat = approvalChat([], approvalToolkit(seen));
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            chat.stop();
+            await turn;
+            expect(seen.answer).toBe(false);
+            expect(chat.messages[1].tools[0].approval?.state).toBe("denied");
+            expect(chat.messages[1].state).toBe("stopped");
+            expect(chat.waitingApproval).toBe(false);
+        });
+
+        it("ignores a second answer", async () => {
+            const chat = approvalChat();
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            const id = chat.messages[1].tools[0].id;
+            chat.answerApproval(id, true);
+            chat.answerApproval(id, false);
+            await turn;
+            expect(chat.messages[1].tools[0].approval?.state).toBe("approved");
+            expect(chat.messages[1].tools[0].state).toBe("done");
+        });
     });
 });

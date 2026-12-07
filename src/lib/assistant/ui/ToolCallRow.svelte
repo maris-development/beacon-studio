@@ -4,6 +4,7 @@
     import XIcon from "@lucide/svelte/icons/x";
     import { assistantT } from "../i18n";
     import type { ToolRow } from "../state/chat.svelte";
+    import ApprovalCard from "./ApprovalCard.svelte";
 
     let { row }: { row: ToolRow } = $props();
 
@@ -39,6 +40,9 @@
         {/if}
     </div>
 </details>
+{#if row.approval}
+    <ApprovalCard rowId={row.id} approval={row.approval} />
+{/if}
 
 <style lang="scss">
     .tool {

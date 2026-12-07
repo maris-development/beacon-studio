@@ -144,7 +144,7 @@
             onclick={openWindow}
         >
             <BotIcon size={24} />
-            {#if assistantChat.busy}
+            {#if assistantChat.busy || assistantChat.waitingApproval}
                 <span class="dot"></span>
             {/if}
         </button>

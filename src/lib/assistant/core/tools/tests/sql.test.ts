@@ -60,7 +60,11 @@ function makeBuilder(
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}, permissions = SQL_ON) {
     const tools = sqlTools(builder, permissions);
-    const ctx: ToolContext = { permissions, signal: new AbortController().signal };
+    const ctx: ToolContext = {
+        permissions,
+        signal: new AbortController().signal,
+        approve: async () => false
+    };
     const outcome = await runToolCall(
         tools,
         { id: "c", name, arguments: JSON.stringify(args) },
@@ -176,7 +180,8 @@ describe("set_sql", () => {
         const tools = sqlTools(builder, SQL_ON);
         const ctx: ToolContext = {
             permissions: { ...SQL_ON, sql: false },
-            signal: new AbortController().signal
+            signal: new AbortController().signal,
+            approve: async () => false
         };
         const outcome = await runToolCall(
             tools,

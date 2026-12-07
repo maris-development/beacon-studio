@@ -5,7 +5,7 @@ import { getSettings } from "@/stores/settings";
 import { LOOP_LIMITS, runLoop, type LoopEnd, type LoopEvent } from "../core/loop";
 import { MetadataCache } from "../core/metadata-cache";
 import { createProvider, type Provider } from "../core/provider";
-import { runToolCall, toolDefinitions } from "../core/registry";
+import { runToolCall, toolDefinitions, type ApprovalRequest } from "../core/registry";
 import { answerLanguageOf, systemPrompt } from "../core/system-prompt";
 import { toolsForPage } from "../core/tools/builder";
 import {
@@ -30,6 +30,7 @@ export interface ToolRow {
     args: string;
     state: "running" | "done" | "failed";
     error: string | null;
+    approval: { request: ApprovalRequest; state: "waiting" | "approved" | "denied" } | null;
 }
 
 export interface DisplayMessage {
@@ -45,7 +46,11 @@ export interface DisplayMessage {
 
 export interface Toolkit {
     definitions: ToolDefinition[];
-    run(call: ToolCall, signal: AbortSignal): Promise<ToolOutcome>;
+    run(
+        call: ToolCall,
+        signal: AbortSignal,
+        approve: (request: ApprovalRequest) => Promise<boolean>
+    ): Promise<ToolOutcome>;
 }
 
 export interface ChatDeps {
@@ -99,9 +104,36 @@ export class AssistantChat {
     // The model transcript of earlier turns, with tool messages, without the system message.
     private transcript: ChatMessage[] = [];
     private generation = 0;
+    // The pending answers, by tool row id.
+    private waiters: Record<string, (approved: boolean) => void> = {};
 
     constructor(deps: ChatDeps) {
         this.deps = deps;
+    }
+
+    get waitingApproval(): boolean {
+        return this.messages.some((message) =>
+            message.tools.some((row) => row.approval?.state === "waiting")
+        );
+    }
+
+    answerApproval(rowId: string, approved: boolean): void {
+        const resolve = this.waiters[rowId];
+        if (!resolve) {
+            return;
+        }
+        delete this.waiters[rowId];
+        for (const message of this.messages) {
+            const row = message.tools.find((item) => item.id === rowId);
+            if (row?.approval) {
+                if (approved) {
+                    row.approval.state = "approved";
+                } else {
+                    row.approval.state = "denied";
+                }
+            }
+        }
+        resolve(approved);
     }
 
     async send(text: string): Promise<void> {
@@ -163,7 +195,12 @@ export class AssistantChat {
                     if (!toolkit) {
                         return Promise.resolve(NO_TOOLS);
                     }
-                    return untilAborted(toolkit.run(call, controller.signal), controller.signal);
+                    const approve = (request: ApprovalRequest) =>
+                        this.requestApproval(reply, call.id, request);
+                    return untilAborted(
+                        toolkit.run(call, controller.signal, approve),
+                        controller.signal
+                    );
                 },
                 onEvent: (event) => this.onEvent(reply, event)
             });
@@ -212,6 +249,24 @@ export class AssistantChat {
             this.stopped = true;
             this.controller.abort();
         }
+        for (const id of Object.keys(this.waiters)) {
+            this.answerApproval(id, false);
+        }
+    }
+
+    private requestApproval(
+        reply: DisplayMessage,
+        rowId: string,
+        request: ApprovalRequest
+    ): Promise<boolean> {
+        const row = reply.tools.find((item) => item.id === rowId);
+        if (!row || this.stopped) {
+            return Promise.resolve(false);
+        }
+        row.approval = { request, state: "waiting" };
+        return new Promise((resolve) => {
+            this.waiters[rowId] = resolve;
+        });
     }
 
     clear(): void {
@@ -270,7 +325,8 @@ export class AssistantChat {
                 name: event.call.name,
                 args: event.call.arguments.slice(0, MAX_ROW_ARGS),
                 state: "running",
-                error: null
+                error: null,
+                approval: null
             });
         } else if (event.type === "toolEnd") {
             const row = reply.tools.find(
@@ -360,10 +416,11 @@ function makeToolkit(): Toolkit {
     );
     return {
         definitions: toolDefinitions(entries),
-        run: (call, signal) =>
+        run: (call, signal, approve) =>
             runToolCall(entries, call, {
                 permissions: get(assistantConfig).permissions,
-                signal
+                signal,
+                approve
             })
     };
 }

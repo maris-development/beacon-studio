@@ -16,7 +16,8 @@ const ctx: ToolContext = {
         ownLanguage: false,
         count: false
     },
-    signal: new AbortController().signal
+    signal: new AbortController().signal,
+    approve: async () => false
 };
 
 function entry(run: ToolEntry["run"]): ToolEntry {
@@ -110,5 +111,19 @@ describe("tool registry", () => {
         });
         await runToolCall([spy], call("echo", "{}"), ctx);
         expect(seen).toBe(ctx);
+    });
+
+    it("passes approve to the tool", async () => {
+        const approve = async () => true;
+        let seen: ToolContext | null = null;
+        const spy = entry(async (_args, context) => {
+            seen = context;
+            return {};
+        });
+        await runToolCall([spy], call("echo", "{}"), { ...ctx, approve });
+        expect(seen.approve).toBe(approve);
+        expect(await seen.approve({ kind: "preview", node: "n", statements: [], json: null })).toBe(
+            true
+        );
     });
 });
