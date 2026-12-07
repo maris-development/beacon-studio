@@ -201,6 +201,25 @@ describe("getColumnTextValues", () => {
         expect(valuesOf(table, "station")).toEqual(["2", "10", "st-2", "st-10"]);
     });
 
+    it("returns no values for a column of nulls", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray([null, null], new ApacheArrow.Utf8())
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "name")).toEqual({
+            values: [],
+            truncated: false
+        });
+    });
+
+    it("reads a minus sign and a decimal point as text", () => {
+        const table = new ApacheArrow.Table({
+            value: ApacheArrow.vectorFromArray(["-10", "1.10", "-5", "1.5"], new ApacheArrow.Utf8())
+        });
+
+        expect(valuesOf(table, "value")).toEqual(["-5", "-10", "1.5", "1.10"]);
+    });
+
     it("reads a dictionary column", () => {
         const type = new ApacheArrow.Dictionary(new ApacheArrow.Utf8(), new ApacheArrow.Int32());
         const table = new ApacheArrow.Table({

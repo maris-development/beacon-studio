@@ -124,7 +124,7 @@ export class MapViewController {
 
     /**
      * The actual min and max of the selected column, recomputed by
-     * {@link showDataColumn} whenever the column changes. This is what "auto"
+     * {@link showDataColumn} on a column change and on a new result. This is what "auto"
      * resolves to, and what the Legend draws its strip from.
      */
     autoColorScaleMin: number = $state(0);

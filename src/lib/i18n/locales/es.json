@@ -980,7 +980,8 @@
         "minimumTitle": "El valor a la izquierda de la escala",
         "maximumTitle": "El valor a la derecha de la escala",
         "categoryCount": "{count, plural, one {# valor} other {# valores}}, ordenados de la A a la Z",
-        "tooManyValues": "Más de {count, number} valores: todos los puntos tienen un solo color."
+        "tooManyValues": "Más de {count, number} valores: todos los puntos tienen un solo color.",
+        "noValues": "Esta columna no tiene valores."
     },
     "geo": {
         "area": {

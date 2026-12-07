@@ -37,7 +37,7 @@
         autoColorScaleMax: number;
         palette?: string;
         paletteReverse?: boolean;
-        /** The A to Z values of a non-numeric column. Null for a numeric column. */
+        /** The A to Z values of a non-numeric column. Empty when every value is null. Null for a numeric column. */
         categories?: string[] | null;
         /** The value limit that a text column passed. The map then paints one colour. */
         categoryOverflow?: number | null;
@@ -75,7 +75,7 @@
     const strip = $derived.by(() => {
         void palettesLoaded;
 
-        if (categories?.length) return categoryStrip(categories);
+        if (categories) return categoryStrip(categories);
 
         const min = colorScaleMin ?? autoColorScaleMin;
         const max = colorScaleMax ?? autoColorScaleMax;
@@ -141,6 +141,8 @@
         <p class="categories">{$t("legend.tooManyValues", { count: categoryOverflow })}</p>
     {:else if categories?.length}
         <p class="categories">{$t("legend.categoryCount", { count: categories.length })}</p>
+    {:else if categories}
+        <p class="categories">{$t("legend.noValues")}</p>
     {:else}
         <div class="range">
             <div class="field">
@@ -173,7 +175,7 @@
         </div>
     {/if}
 
-    {#if categoryOverflow === null}
+    {#if categoryOverflow === null && strip.length > 0}
         <div class="colors" style="--blips: {strip.length};">
             <div class="colors-fill" aria-hidden="true">
                 {#each strip as block, index (index)}

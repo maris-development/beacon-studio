@@ -406,6 +406,9 @@ export class ApacheArrowUtils {
     /**
      * The unique values of a column as text, sorted A to Z.
      *
+     * A run of digits sorts by its value ("2" before "10"). A minus sign and a
+     * decimal point are plain text, so "-5" sorts before "-10" and "1.5" before "1.10".
+     *
      * Values that differ only in case are one value. The first form of each value
      * in the column is the one returned. Null, undefined and NaN are left out.
      * The map gives each value a colour by its place in this list.
