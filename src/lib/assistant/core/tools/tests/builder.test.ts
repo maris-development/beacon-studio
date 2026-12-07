@@ -57,6 +57,7 @@ function makeBlock(overrides: Partial<BuilderBlock> = {}): BuilderBlock {
         coordinateColumns: null,
         compiled: null,
         node: NODE,
+        sql: "",
         ...overrides
     };
 }
@@ -101,7 +102,10 @@ function makeBuilder(
         countRows: (id, signal) => {
             counts.push(id);
             return countRows(id, signal);
-        }
+        },
+        writeSql: (_id, sql) => makeBlock({ sql }),
+        addSqlBlock: (sql) => makeBlock({ sql }),
+        requireFilter: () => false
     };
     return { builder, writes, counts, builderBlockCalls: () => builderBlockCalls };
 }
@@ -567,7 +571,8 @@ describe("builder tools", () => {
             "set_columns",
             "set_column_filters",
             "set_time_range",
-            "set_area"
+            "set_area",
+            "get_sql"
         ]);
         expect(onMap.map((tool) => tool.name)).toEqual([
             "list_tables",
@@ -575,6 +580,26 @@ describe("builder tools", () => {
             "search_columns",
             "list_datasets"
         ]);
+    });
+
+    it("offers set_sql only with the permission", () => {
+        const cache = new MetadataCache(host);
+        const names = (permissions: AssistantPermissions) =>
+            toolsForPage(host, makeBuilder(makeBlock()).builder, cache, permissions).map(
+                (tool) => tool.name
+            );
+        expect(names({ ...PERMISSIONS, sql: true })).toContain("set_sql");
+        expect(names({ ...PERMISSIONS, sql: false })).not.toContain("set_sql");
+    });
+
+    it("offers get_sql on the workbench only", () => {
+        const cache = new MetadataCache(host);
+        const names = (page: PageId) =>
+            toolsForPage(host, makeBuilder(makeBlock(), page).builder, cache, PERMISSIONS).map(
+                (tool) => tool.name
+            );
+        expect(names("workbench")).toContain("get_sql");
+        expect(names("map")).not.toContain("get_sql");
     });
 
     it("tells the model that filters on one column are AND-joined", () => {

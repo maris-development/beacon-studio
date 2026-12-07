@@ -34,6 +34,8 @@ export interface BuilderBlock {
     coordinateColumns: CoordinatePair | null;
     compiled: CompiledQuery | null;
     node: HostNode | null;
+    /** The text of a SQL block. Empty for a builder block. */
+    sql: string;
 }
 
 /** What the builder tools need from the Data Explorer. Only `host/` implements it. */
@@ -45,4 +47,10 @@ export interface BuilderHost {
     querySql(compiled: CompiledQuery): string;
     /** Counts the rows of the active block on its node. */
     countRows(blockId: string, signal: AbortSignal): Promise<{ count: number; seconds: number }>;
+    /** Writes the SQL of a block and returns the block as it is after the write. */
+    writeSql(blockId: string, sql: string): BuilderBlock;
+    /** Adds a SQL block, selects it and returns it. */
+    addSqlBlock(sql: string): BuilderBlock;
+    /** The user setting `requireQueryFilters`. */
+    requireFilter(): boolean;
 }

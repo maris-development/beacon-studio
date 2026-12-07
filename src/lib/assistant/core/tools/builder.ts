@@ -20,6 +20,7 @@ import type { ColumnInfo } from "../table-schema";
 import type { AssistantPermissions } from "../types";
 import type { JsonSchema } from "../validate";
 import { metadataTools, resolveTable } from "./metadata";
+import { sqlTools } from "./sql";
 
 const MAX_COLUMNS = 100;
 const MAX_FILTERS = 10;
@@ -43,7 +44,7 @@ const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the qu
 export const INCOMPLETE_ERROR =
     "The query is not complete. Select a table and at least one column.";
 
-function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
+export function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
     return {
         type: "object",
         properties,
@@ -52,7 +53,7 @@ function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
     };
 }
 
-function requireWorkbench(builder: BuilderHost): void {
+export function requireWorkbench(builder: BuilderHost): void {
     if (builder.page() !== "workbench") {
         throw new ToolError(PAGE_ERROR);
     }
@@ -406,5 +407,9 @@ export function toolsForPage(
     if (builder.page() !== "workbench") {
         return tools;
     }
-    return [...tools, ...builderTools(host, builder, cache, permissions)];
+    return [
+        ...tools,
+        ...builderTools(host, builder, cache, permissions),
+        ...sqlTools(builder, permissions)
+    ];
 }

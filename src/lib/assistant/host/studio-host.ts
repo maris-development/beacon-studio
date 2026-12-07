@@ -9,7 +9,7 @@ import { findByUrl, getCurrentNode } from "@/services/beacon-node";
 import { readOnlyPreview } from "@/sql/guard";
 import { getActivePage } from "@/stores/active-page.svelte";
 import { getSettings } from "@/stores/settings";
-import { hasNodeRef, queryModeOf } from "@/stores/stored-query";
+import { hasNodeRef, queryModeOf, sqlTextOf } from "@/stores/stored-query";
 import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../core/host-api";
 import { ToolError } from "../core/registry";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
@@ -159,7 +159,8 @@ function activeBuilderBlock(workspace: QueryWorkspace): BuilderBlock | null {
         draft,
         coordinateColumns,
         compiled,
-        node: toHostNode(workspace.activeNode)
+        node: toHostNode(workspace.activeNode),
+        sql: sqlTextOf(block)
     };
 }
 
@@ -216,6 +217,15 @@ export const studioBuilder: BuilderHost = {
     },
     querySql(compiled) {
         return toSql(compiled);
+    },
+    writeSql() {
+        throw new ToolError("Not available yet.");
+    },
+    addSqlBlock() {
+        throw new ToolError("Not available yet.");
+    },
+    requireFilter() {
+        return getSettings().requireQueryFilters;
     },
     async countRows(blockId, signal) {
         const workspace = requireWorkspace();

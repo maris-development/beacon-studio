@@ -120,7 +120,8 @@ describe("studioBuilder", () => {
             draft: makeEmptyDraft(),
             coordinateColumns: null,
             compiled: null,
-            node: { name: "IHM", url: "https://ihm.test" }
+            node: { name: "IHM", url: "https://ihm.test" },
+            sql: ""
         });
         expect(studioHost.node()).toEqual({ name: "IHM", url: "https://ihm.test" });
     });
