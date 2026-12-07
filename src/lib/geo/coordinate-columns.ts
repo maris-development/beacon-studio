@@ -209,9 +209,7 @@ function scoreName(name: string, axis: Axis): { score: number; evidence: string[
 
     if (!best) return { score: 0, evidence: [] };
 
-    /* A disqualifying token means the column describes a coordinate rather than
-     * being one: `latitude_qc`, `lat_uncertainty`, `lon_bnds`. */
-    // The leading separator lets `_min` also match `min_lat`.
+    // A token rejects a column that describes a coordinate (`latitude_qc`); the `_` lets `_min` match `min_lat`.
     const blocked = DISQUALIFYING.find((token) => `_${key}`.includes(token));
     if (blocked) return { score: 0, evidence: [`rejected: name contains "${blocked}"`] };
 

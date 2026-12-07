@@ -35,7 +35,13 @@ describe("detectCoordinateColumns", () => {
         ).toEqual(["decimalLatitude", "decimalLongitude"]);
     });
 
+    it("finds camelCase tokens", () => {
+        expect(pairOf(["stationLat", "stationLon"])).toEqual(["stationLat", "stationLon"]);
+        expect(pairOf(["GPSLatitude", "GPSLongitude"])).toEqual(["GPSLatitude", "GPSLongitude"]);
+    });
+
     it("rejects bounding-box columns", () => {
+        expect(pairOf(["maximumLatitude", "minimumLongitude"])).toEqual([null, null]);
         expect(pairOf(["latitudeMin", "latitudeMax", "longitudeMin", "longitudeMax"])).toEqual([
             null,
             null
