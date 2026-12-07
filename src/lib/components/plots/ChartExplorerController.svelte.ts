@@ -799,14 +799,19 @@ export class ChartExplorerController {
         const names = available.map((column) => column.name);
         const groupNames = untrack(() => this.groupColumns).map((column) => column.name);
 
-        const pruned = pruneMissingColumns(plot, names, groupNames);
-        const next = fillEmptyAxes(
-            pruned,
+        const next = this.fillAxes(pruneMissingColumns(plot, names, groupNames));
+
+        if (next !== plot) this.updatePlot(next);
+    }
+
+    /** Fill the empty axes of a plot. A scatter plot takes the coordinate pair, so it opens as a map. */
+    fillAxes(plot: PlotConfig): PlotConfig {
+        const names = untrack(() => this.columns).map((column) => column.name);
+        return fillEmptyAxes(
+            plot,
             names,
             untrack(() => this.coordinateColumns)
         );
-
-        if (next !== plot) this.updatePlot(next);
     }
 
     // ------------------------------------------------------- the list of plots
