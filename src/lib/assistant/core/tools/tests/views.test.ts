@@ -368,6 +368,27 @@ describe("set_chart", () => {
         expect(charts).toEqual([{ blockId: "b1", columns: { x: "a", y: "b", color: null } }]);
         expect(SCHEMA_CALLS.count).toBe(before);
     });
+
+    it("passes a builder block with no draft but a query unchecked", async () => {
+        const before = SCHEMA_CALLS.count;
+        const { builder, charts } = makeBuilder(makeBlock({ draft: null }), chartPage);
+        const result = await call(builder, "set_chart", { x: "a", y: "b", color: null });
+        expect(result.ok).toBe(true);
+        expect(result.body.note).toContain("not checked");
+        expect(charts).toHaveLength(1);
+        expect(SCHEMA_CALLS.count).toBe(before);
+    });
+
+    it("keeps the incomplete error for a block with no draft and no query", async () => {
+        const { builder, charts } = makeBuilder(
+            makeBlock({ draft: null, compiled: null }),
+            chartPage
+        );
+        const result = await call(builder, "set_chart", { x: "a", y: "b", color: null });
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe(INCOMPLETE_ERROR);
+        expect(charts).toEqual([]);
+    });
 });
 
 describe("set_map_view", () => {

@@ -160,7 +160,8 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
                 color = args.color;
             }
             const wanted = { x: String(args.x), y: String(args.y), color };
-            if (block.mode === "sql") {
+            // A block with no draft but a query has no selected columns to check.
+            if (block.mode === "sql" || (!block.draft && block.compiled)) {
                 builder.setChart(block.id, wanted);
                 return { ...wanted, note: UNCHECKED_NOTE };
             }
