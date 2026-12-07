@@ -1,4 +1,5 @@
 import { dataTypeToString } from "@/beacon-api/data-type";
+import type { CompiledQuery } from "@/beacon-api/types";
 import { resolveCoordinateColumns, ringBounds, type CoordinatePair } from "@/geo/spatial-selection";
 import { compileDraft, makeEmptyDraft, type QueryDraft } from "@/query/draft";
 import {
@@ -65,7 +66,8 @@ function nodeName(node: HostNode | null): string | null {
 function describeQuery(
     block: BuilderBlock,
     draft: QueryDraft | null,
-    pair: CoordinatePair | null
+    pair: CoordinatePair | null,
+    compiled: CompiledQuery | null
 ): object {
     const node = nodeName(block.node);
     if (block.mode === "sql") {
@@ -101,7 +103,8 @@ function describeQuery(
         })),
         area,
         coordinate_columns: resolveCoordinateColumns(pair, names),
-        complete: compileDraft(draft, pair) !== null
+        complete: compileDraft(draft, pair) !== null,
+        compiled
     };
 }
 
@@ -189,6 +192,13 @@ export function builderTools(
     builder: BuilderHost,
     cache: MetadataCache
 ): ToolEntry[] {
+    // The block that the tool read is old after a write, so read the compiled query again.
+    const describeWritten = (
+        block: BuilderBlock,
+        draft: QueryDraft,
+        pair: CoordinatePair | null
+    ): object => describeQuery(block, draft, pair, builder.block()?.compiled ?? null);
+
     const getQuery: ToolEntry = {
         name: "get_query",
         description:
@@ -201,7 +211,29 @@ export function builderTools(
             if (!block) {
                 return { node: null, block: null, mode: "builder", table: null, pending: true };
             }
-            return describeQuery(block, block.draft, block.coordinateColumns);
+            return describeQuery(block, block.draft, block.coordinateColumns, block.compiled);
+        }
+    };
+
+    const getQuerySql: ToolEntry = {
+        name: "get_query_sql",
+        description: "Read the SQL of the active builder query, as the Code view shows it.",
+        parameters: strictObject({}),
+        readOnly: true,
+        async run() {
+            requireWorkbench(builder);
+            const block = builder.block();
+            if (block?.mode === "sql") {
+                throw new ToolError(
+                    "get_query_sql reads a builder block. This block is a SQL block."
+                );
+            }
+            if (!block?.compiled) {
+                throw new ToolError(
+                    "The query is not complete. Select a table and at least one column."
+                );
+            }
+            return { sql: builder.querySql(block.compiled) };
         }
     };
 
@@ -216,7 +248,7 @@ export function builderTools(
             const table = resolveTable(await cache.tables(node), String(args.table_name));
             const draft = withTable(block.draft ?? makeEmptyDraft(), table);
             builder.writeDraft(block.id, draft, null);
-            return describeQuery(block, draft, null);
+            return describeWritten(block, draft, null);
         }
     };
 
@@ -245,7 +277,7 @@ export function builderTools(
             }
             const draft = withColumns(target.draft, resolved);
             builder.writeDraft(target.block.id, draft);
-            return describeQuery(target.block, draft, target.block.coordinateColumns);
+            return describeWritten(target.block, draft, target.block.coordinateColumns);
         }
     };
 
@@ -275,7 +307,7 @@ export function builderTools(
                 withColumnFilters(target.draft, column, readFilters(args.filters))
             );
             builder.writeDraft(target.block.id, draft);
-            return describeQuery(target.block, draft, target.block.coordinateColumns);
+            return describeWritten(target.block, draft, target.block.coordinateColumns);
         }
     };
 
@@ -297,7 +329,7 @@ export function builderTools(
                 withTimeRange(target.draft, column, readText(args.start), readText(args.end))
             );
             builder.writeDraft(target.block.id, draft);
-            return describeQuery(target.block, draft, target.block.coordinateColumns);
+            return describeWritten(target.block, draft, target.block.coordinateColumns);
         }
     };
 
@@ -324,11 +356,11 @@ export function builderTools(
             };
             const draft = editedDraft(withBox(target.draft, box, pair));
             builder.writeDraft(target.block.id, draft);
-            return describeQuery(target.block, draft, target.block.coordinateColumns);
+            return describeWritten(target.block, draft, target.block.coordinateColumns);
         }
     };
 
-    return [getQuery, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
+    return [getQuery, getQuerySql, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
 }
 
 /** The tools of one turn: metadata always, builder tools only on the workbench. */

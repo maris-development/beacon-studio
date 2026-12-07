@@ -1,5 +1,6 @@
 import { makeBeaconClient } from "@/beacon-api/client";
-import type { BeaconNode } from "@/beacon-api/types";
+import { SQLQueryBuilder } from "@/beacon-api/query";
+import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { parseEntries } from "@/data-browser/datasets";
 import type { QueryDraft } from "@/query/draft";
@@ -63,12 +64,17 @@ function activeBuilderBlock(workspace: QueryWorkspace): BuilderBlock | null {
     if (block.coordinateColumns) {
         coordinateColumns = { ...block.coordinateColumns };
     }
+    let compiled: CompiledQuery | null = null;
+    if (block.compiled) {
+        compiled = JSON.parse(JSON.stringify(block.compiled)) as CompiledQuery;
+    }
     return {
         id: block.id,
         name: block.name,
         mode: queryModeOf(block),
         draft,
         coordinateColumns,
+        compiled,
         node: toHostNode(workspace.activeNode)
     };
 }
@@ -123,6 +129,9 @@ export const studioBuilder: BuilderHost = {
         if (JSON.stringify(workspace.activeBlock?.draft) !== JSON.stringify(draft)) {
             throw new ToolError("The builder is still loading the block. Call get_query again.");
         }
+    },
+    querySql(compiled) {
+        return SQLQueryBuilder.toSQL(compiled);
     }
 };
 

@@ -52,10 +52,13 @@ function makeBlock(overrides: Partial<BuilderBlock> = {}): BuilderBlock {
         mode: "builder",
         draft: emptyDraft(),
         coordinateColumns: null,
+        compiled: null,
         node: NODE,
         ...overrides
     };
 }
+
+const COMPILED = { from: "ctd", select: [{ column: "TEMP" }] } as never;
 
 interface Write {
     id: string;
@@ -81,7 +84,8 @@ function makeBuilder(block: BuilderBlock | null, page: PageId | null = "workbenc
             if (block) {
                 block = { ...block, draft };
             }
-        }
+        },
+        querySql: (compiled) => `SQL of ${JSON.stringify(compiled)}`
     };
     return { builder, writes, builderBlockCalls: () => builderBlockCalls };
 }
@@ -152,9 +156,60 @@ describe("builder tools", () => {
             columns: [],
             area: null,
             coordinate_columns: null,
-            complete: false
+            complete: false,
+            compiled: null
         });
         expect(builderBlockCalls()).toBe(0);
+    });
+
+    it("returns the compiled query", async () => {
+        const { builder } = makeBuilder(makeBlock({ draft: filledDraft(), compiled: COMPILED }));
+        const result = await run(builder, "get_query");
+        expect(result.body.compiled).toEqual(COMPILED);
+    });
+
+    it("returns null for a query that does not compile", async () => {
+        const { builder } = makeBuilder(makeBlock({ draft: filledDraft(), compiled: null }));
+        const result = await run(builder, "get_query");
+        expect(result.body.compiled).toBeNull();
+    });
+
+    it("returns the SQL of the active block", async () => {
+        const { builder, writes, builderBlockCalls } = makeBuilder(
+            makeBlock({ draft: filledDraft(), compiled: COMPILED })
+        );
+        const result = await run(builder, "get_query_sql");
+        expect(result.ok).toBe(true);
+        expect(result.body).toEqual({ sql: `SQL of ${JSON.stringify(COMPILED)}` });
+        expect(writes).toEqual([]);
+        expect(builderBlockCalls()).toBe(0);
+    });
+
+    it("refuses SQL for a SQL block", async () => {
+        const { builder } = makeBuilder(makeBlock({ mode: "sql", draft: null }));
+        const result = await run(builder, "get_query_sql");
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe(
+            "get_query_sql reads a builder block. This block is a SQL block."
+        );
+    });
+
+    it("refuses SQL for an incomplete query", async () => {
+        const incomplete = "The query is not complete. Select a table and at least one column.";
+        for (const block of [makeBlock({ compiled: null }), null]) {
+            const { builder } = makeBuilder(block);
+            const result = await run(builder, "get_query_sql");
+            expect(result.ok).toBe(false);
+            expect(result.body.error).toBe(incomplete);
+        }
+    });
+
+    it("gives the page error for get_query_sql off the workbench", async () => {
+        const { builder } = makeBuilder(makeBlock({ compiled: COMPILED }), "map");
+        const result = await run(builder, "get_query_sql");
+        expect(result.body.error).toBe(
+            "Open the Data Explorer (/queries/workbench) to change the query."
+        );
     });
 
     it("gives a pending query when there is no block", async () => {
@@ -373,11 +428,12 @@ describe("builder tools", () => {
         expect(writes).toEqual([]);
     });
 
-    it("marks only get_query as read-only", () => {
+    it("marks only the get tools as read-only", () => {
         const { builder } = makeBuilder(makeBlock());
         const tools = builderTools(host, builder, new MetadataCache(host));
         expect(tools.filter((tool) => tool.readOnly).map((tool) => tool.name)).toEqual([
-            "get_query"
+            "get_query",
+            "get_query_sql"
         ]);
     });
 
@@ -391,6 +447,7 @@ describe("builder tools", () => {
             "search_columns",
             "list_datasets",
             "get_query",
+            "get_query_sql",
             "set_table",
             "set_columns",
             "set_column_filters",

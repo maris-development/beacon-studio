@@ -1,5 +1,6 @@
 // Mocked modules: none. jsdom gives the storage these stores use, and no test runs a query.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SQLQueryBuilder } from "@/beacon-api/query";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { compileDraft, makeEmptyDraft, type QueryDraft } from "@/query/draft";
 import { addNode, getNodes, removeNode, selectNode } from "@/services/beacon-node";
@@ -68,6 +69,7 @@ describe("studioBuilder", () => {
             mode: "builder",
             draft: makeEmptyDraft(),
             coordinateColumns: null,
+            compiled: null,
             node: { name: "IHM", url: "https://ihm.test" }
         });
         expect(studioHost.node()).toEqual({ name: "IHM", url: "https://ihm.test" });
@@ -98,6 +100,28 @@ describe("studioBuilder", () => {
 
         expect(workspace.activeBlock?.draft).toEqual(DRAFT);
         expect(workspace.activeBlock?.compiled).not.toBeNull();
+    });
+
+    it("gives the compiled query of the block", async () => {
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+        studioBuilder.writeDraft(block.id, DRAFT);
+
+        const read = studioBuilder.block();
+        expect(read?.compiled).not.toBeNull();
+        expect(read?.compiled).toEqual(workspace.activeBlock?.compiled);
+        expect(read?.compiled).not.toBe(workspace.activeBlock?.compiled);
+    });
+
+    it("converts the query like the SQL tab", async () => {
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+        studioBuilder.writeDraft(block.id, DRAFT);
+
+        const compiled = workspace.activeBlock!.compiled!;
+        expect(studioBuilder.querySql(compiled)).toBe(SQLQueryBuilder.toSQL(compiled));
     });
 
     it("refuses a write after the active block changed", async () => {

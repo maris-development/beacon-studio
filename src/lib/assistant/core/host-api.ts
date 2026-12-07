@@ -1,3 +1,4 @@
+import type { CompiledQuery } from "@/beacon-api/types";
 import type { CoordinatePair } from "@/geo/spatial-selection";
 import type { QueryDraft } from "@/query/draft";
 
@@ -31,6 +32,7 @@ export interface BuilderBlock {
     mode: "builder" | "sql";
     draft: QueryDraft | null;
     coordinateColumns: CoordinatePair | null;
+    compiled: CompiledQuery | null;
     node: HostNode | null;
 }
 
@@ -40,4 +42,5 @@ export interface BuilderHost {
     block(): BuilderBlock | null;
     builderBlock(): Promise<BuilderBlock>;
     writeDraft(blockId: string, draft: QueryDraft, pair?: CoordinatePair | null): void;
+    querySql(compiled: CompiledQuery): string;
 }
