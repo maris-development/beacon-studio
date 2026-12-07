@@ -55,7 +55,7 @@ function makeBuilder(
         },
         requireFilter: () => requireFilter,
         runReason: () => null,
-        preview: async () => ({ columns: [], rows: [], truncated: false })
+        preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
     };
     return { builder, writes, adds };
 }

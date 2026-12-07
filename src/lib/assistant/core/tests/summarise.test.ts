@@ -21,6 +21,33 @@ describe("summariseColumns", () => {
         });
     });
 
+    it("writes a date column as YYYY-MM-DD", () => {
+        const rows = [{ d: 1329350400000 }, { d: 1339718400000 }];
+        const summary = summariseColumns(["d"], rows, ["date"]);
+        expect(summary[0]).toMatchObject({ min: "2012-02-16", max: "2012-06-15" });
+        expect(modelRows(rows, 20, ["d"], ["date"])[0].d).toBe("2012-02-16");
+    });
+
+    it("writes a timestamp column as ISO text", () => {
+        const rows = [{ t: 1329350400000 }];
+        expect(modelRows(rows, 20, ["t"], ["timestamp"])[0].t).toBe("2012-02-16T00:00:00.000Z");
+        expect(summariseColumns(["t"], rows, ["timestamp"])[0].min).toBe(
+            "2012-02-16T00:00:00.000Z"
+        );
+    });
+
+    it("reads a bigint date", () => {
+        const rows = [{ d: 1329350400000n }];
+        expect(modelRows(rows, 20, ["d"], ["date"])[0].d).toBe("2012-02-16");
+        expect(summariseColumns(["d"], rows, ["date"])[0].max).toBe("2012-02-16");
+    });
+
+    it("keeps numbers without kinds", () => {
+        const rows = [{ d: 1329350400000 }];
+        expect(modelRows(rows, 20)[0].d).toBe(1329350400000);
+        expect(summariseColumns(["d"], rows)[0].min).toBe(1329350400000);
+    });
+
     it("summarises text", () => {
         const result = summariseColumns(["s"], [{ s: "b" }, { s: "a" }]);
         expect(result[0]).toMatchObject({ min: "a", max: "b" });

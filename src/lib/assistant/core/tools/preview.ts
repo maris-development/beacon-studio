@@ -51,10 +51,15 @@ export function previewTools(builder: BuilderHost): ToolEntry[] {
             };
             // The user can change the permissions while the preview runs.
             if (ctx.permissions.statistics) {
-                result.summaries = summariseColumns(preview.columns, preview.rows);
+                result.summaries = summariseColumns(preview.columns, preview.rows, preview.kinds);
             }
             if (ctx.permissions.rows) {
-                result.rows = modelRows(preview.rows, MODEL_ROW_LIMIT);
+                result.rows = modelRows(
+                    preview.rows,
+                    MODEL_ROW_LIMIT,
+                    preview.columns,
+                    preview.kinds
+                );
             }
             return result;
         }

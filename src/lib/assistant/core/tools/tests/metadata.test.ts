@@ -460,12 +460,14 @@ describe("get_column_values", () => {
         if (sql.includes("MIN(")) {
             return {
                 columns: ["min", "max", "nulls", "distinct_count"],
+                kinds: ["other", "other", "other", "other"],
                 rows: [{ min: 1, max: 9, nulls: 2n, distinct_count: 3n }],
                 truncated: false
             };
         }
         return {
             columns: ["value", "count"],
+            kinds: ["other", "other"],
             rows: [
                 { value: 5, count: 4n },
                 { value: 7, count: 1n }
@@ -497,6 +499,40 @@ describe("get_column_values", () => {
         );
         return { ok: outcome.ok, body: JSON.parse(outcome.content) };
     }
+
+    it("writes the values of a date column as dates", async () => {
+        const { host } = setup({
+            sql: (sql) => {
+                if (sql.includes("MIN(")) {
+                    return {
+                        columns: ["min", "max", "nulls", "distinct_count"],
+                        kinds: ["date", "date", "other", "other"],
+                        rows: [
+                            {
+                                min: 1329350400000,
+                                max: 1339718400000,
+                                nulls: 0n,
+                                distinct_count: 2n
+                            }
+                        ],
+                        truncated: false
+                    };
+                }
+                return {
+                    columns: ["value", "count"],
+                    kinds: ["date", "other"],
+                    rows: [{ value: 1329350400000, count: 4n }],
+                    truncated: false
+                };
+            }
+        });
+        const result = await runValues(host, { table_name: "t", column: "a" });
+        expect(result.body).toMatchObject({
+            min: "2012-02-16",
+            max: "2012-06-15",
+            values: [{ value: "2012-02-16", count: 4 }]
+        });
+    });
 
     it("asks for approval with both statements", async () => {
         const { host } = setup();
@@ -567,11 +603,17 @@ describe("get_column_values", () => {
                 if (sql.includes("MIN(")) {
                     return {
                         columns: [],
+                        kinds: [],
                         rows: [{ min: long, max: long, nulls: 0n, distinct_count: 1n }],
                         truncated: false
                     };
                 }
-                return { columns: [], rows: [{ value: long, count: 1n }], truncated: false };
+                return {
+                    columns: [],
+                    kinds: [],
+                    rows: [{ value: long, count: 1n }],
+                    truncated: false
+                };
             }
         });
         const result = await runValues(host, { table_name: "t", column: "a" });

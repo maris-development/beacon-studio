@@ -11,6 +11,39 @@ export interface ColumnSummary {
 
 type ModelCell = string | number | boolean | null;
 
+export type DateKind = "date" | "timestamp";
+
+// Epoch milliseconds of a number, bigint or Date, or null when it is no valid time.
+function epochOf(value: unknown): number | null {
+    let ms = Number.NaN;
+    if (typeof value === "number") {
+        ms = value;
+    } else if (typeof value === "bigint") {
+        ms = Number(value);
+    } else if (value instanceof Date) {
+        ms = value.getTime();
+    }
+    if (Number.isNaN(new Date(ms).getTime())) {
+        return null;
+    }
+    return ms;
+}
+
+function timeText(ms: number, kind: DateKind): string {
+    const text = new Date(ms).toISOString();
+    if (kind === "date") {
+        return text.slice(0, 10);
+    }
+    return text;
+}
+
+function dateKindOf(kind: string | undefined): DateKind | null {
+    if (kind === "date" || kind === "timestamp") {
+        return kind;
+    }
+    return null;
+}
+
 function cutText(text: string): string {
     if (text.length > CELL_LIMIT) {
         return text.slice(0, CELL_LIMIT) + "…";
@@ -49,9 +82,15 @@ function isBinary(value: unknown): value is ArrayBufferView {
     return ArrayBuffer.isView(value);
 }
 
-function modelCell(value: unknown): ModelCell {
+function modelCell(value: unknown, dateKind: DateKind | null = null): ModelCell {
     if (value === null || value === undefined) {
         return null;
+    }
+    if (dateKind) {
+        const ms = epochOf(value);
+        if (ms !== null) {
+            return timeText(ms, dateKind);
+        }
     }
     if (typeof value === "number") {
         if (Number.isFinite(value)) {
@@ -87,12 +126,14 @@ function modelCell(value: unknown): ModelCell {
 /** The rows as the model reads them: at most `max` rows, plain values, cut text. */
 export function modelRows(
     rows: Record<string, unknown>[],
-    max: number
+    max: number,
+    columns: string[] = [],
+    kinds: string[] = []
 ): Record<string, ModelCell>[] {
     return rows.slice(0, max).map((row) => {
         const out: Record<string, ModelCell> = {};
         for (const [key, value] of Object.entries(row)) {
-            out[key] = modelCell(value);
+            out[key] = modelCell(value, dateKindOf(kinds[columns.indexOf(key)]));
         }
         return out;
     });
@@ -104,7 +145,13 @@ interface Candidate {
     shown: string | number;
 }
 
-function candidateOf(value: unknown): Candidate | null {
+function candidateOf(value: unknown, dateKind: DateKind | null): Candidate | null {
+    if (dateKind) {
+        const ms = epochOf(value);
+        if (ms !== null) {
+            return { kind: "date", order: ms, shown: timeText(ms, dateKind) };
+        }
+    }
     if (typeof value === "number") {
         if (Number.isNaN(value)) {
             return null;
@@ -126,9 +173,11 @@ function candidateOf(value: unknown): Candidate | null {
 /** Min, max and null count of each column. Binary, boolean and object values give no min or max. */
 export function summariseColumns(
     columns: string[],
-    rows: Record<string, unknown>[]
+    rows: Record<string, unknown>[],
+    kinds: string[] = []
 ): ColumnSummary[] {
-    return columns.map((name) => {
+    return columns.map((name, index) => {
+        const dateKind = dateKindOf(kinds[index]);
         let nulls = 0;
         let min: Candidate | null = null;
         let max: Candidate | null = null;
@@ -138,7 +187,7 @@ export function summariseColumns(
                 nulls += 1;
                 continue;
             }
-            const candidate = candidateOf(value);
+            const candidate = candidateOf(value, dateKind);
             // Only values of the first kind count, so the compare stays in one type.
             if (!candidate || (min && min.kind !== candidate.kind)) {
                 continue;

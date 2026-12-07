@@ -41,7 +41,7 @@ function fakeHost() {
             counts.functions += 1;
             return [{ name: "abs" }];
         },
-        runSql: async () => ({ columns: [], rows: [], truncated: false })
+        runSql: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
     };
     return { host, counts, failing };
 }

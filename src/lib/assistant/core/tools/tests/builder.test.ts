@@ -32,7 +32,7 @@ const host: StudioHost = {
     }),
     datasets: async () => [],
     functions: async () => [],
-    runSql: async () => ({ columns: [], rows: [], truncated: false })
+    runSql: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
 };
 
 const PERMISSIONS: AssistantPermissions = {
@@ -109,7 +109,7 @@ function makeBuilder(
         addSqlBlock: (sql) => makeBlock({ sql }),
         requireFilter: () => false,
         runReason: () => null,
-        preview: async () => ({ columns: [], rows: [], truncated: false })
+        preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
     };
     return { builder, writes, counts, builderBlockCalls: () => builderBlockCalls };
 }

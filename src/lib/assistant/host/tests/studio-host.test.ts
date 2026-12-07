@@ -1,5 +1,6 @@
 // Mocked modules: `makeBeaconClient` of @/beacon-api/client gives a fake batch source. jsdom gives the storage.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DateDay, Dictionary, Int32, TimestampMillisecond, Utf8 } from "apache-arrow";
 import { SQLQueryBuilder } from "@/beacon-api/query";
 import { getSettings, setSetting } from "@/stores/settings";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
@@ -18,7 +19,9 @@ const fake = vi.hoisted(() => {
         // Not null: the batch holds these rows, with a column x.
         rows: null as null | Record<string, unknown>[],
         // Null sends one count batch. A function replaces the answer of the node.
-        answer: null as null | ((signal: AbortSignal) => Promise<never>)
+        answer: null as null | ((signal: AbortSignal) => Promise<never>),
+        // Not null: these fields replace the one field of the batch.
+        fields: null as null | { name: string; type: unknown }[]
     };
     return state;
 });
@@ -37,7 +40,9 @@ vi.mock("@/beacon-api/client", async (importOriginal) => {
                     return fake.answer(signal);
                 }
                 const batch = {
-                    schema: { fields: [{ name: fake.rows ? "x" : "count", type: "Int64" }] },
+                    schema: {
+                        fields: fake.fields ?? [{ name: fake.rows ? "x" : "count", type: "Int64" }]
+                    },
                     toArray: () => fake.rows ?? [{ count: fake.count }]
                 };
                 return {
@@ -380,11 +385,13 @@ describe("studioHost.runSql", () => {
         fake.requests.length = 0;
         fake.rows = [{ x: 1 }, { x: 2 }];
         fake.answer = null;
+        fake.fields = null;
         setSetting("requireQueryFilters", true);
     });
 
     afterEach(() => {
         fake.rows = null;
+        fake.fields = null;
         setSetting("requireQueryFilters", requireFilters);
     });
 
@@ -396,7 +403,39 @@ describe("studioHost.runSql", () => {
         expect(fake.requests.map((request) => [request.url, request.sql])).toEqual([
             ["https://ihm.test", "SELECT x FROM t"]
         ]);
-        expect(result).toEqual({ columns: ["x"], rows: [{ x: 1 }, { x: 2 }], truncated: false });
+        expect(result).toEqual({
+            columns: ["x"],
+            kinds: ["other"],
+            rows: [{ x: 1 }, { x: 2 }],
+            truncated: false
+        });
+    });
+
+    it("gives the column kinds of a preview", async () => {
+        addStudioNode();
+        fake.rows = [{ d: 1329350400000, t: 1329350400000, s: "a" }];
+        fake.fields = [
+            { name: "d", type: new DateDay() },
+            { name: "t", type: new TimestampMillisecond() },
+            { name: "s", type: new Utf8() }
+        ];
+
+        const result = await studioHost.runSql(NODE, "SELECT d, t, s FROM t", live());
+
+        expect(result.kinds).toEqual(["date", "timestamp", "other"]);
+    });
+
+    it("reads the value type of a dictionary column", async () => {
+        addStudioNode();
+        fake.rows = [{ d: 1329350400000, t: "a" }];
+        fake.fields = [
+            { name: "d", type: new Dictionary(new DateDay(), new Int32()) },
+            { name: "t", type: new Dictionary(new Utf8(), new Int32()) }
+        ];
+
+        const result = await studioHost.runSql(NODE, "SELECT d, t FROM t", live());
+
+        expect(result.kinds).toEqual(["date", "other"]);
     });
 
     it("refuses SQL that the guard refuses", async () => {

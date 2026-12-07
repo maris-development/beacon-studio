@@ -7,12 +7,21 @@ import type { QueryDraft } from "@/query/draft";
 import { findByUrl, getCurrentNode } from "@/services/beacon-node";
 import { translate } from "@/i18n";
 import type { QueryInput } from "@maris-development/beacon-client";
+import { DataType, Type } from "apache-arrow";
 import { readOnlyPreview } from "@/sql/guard";
 import { runPreview, type PreviewResult } from "@/sql/run";
 import { getActivePage } from "@/stores/active-page.svelte";
 import { getSettings } from "@/stores/settings";
 import { hasNodeRef, queryModeOf, sqlTextOf } from "@/stores/stored-query";
-import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../core/host-api";
+import type {
+    BuilderBlock,
+    BuilderHost,
+    ColumnKind,
+    HostNode,
+    PageId,
+    PreviewRows,
+    StudioHost
+} from "../core/host-api";
 import { ToolError } from "../core/registry";
 import { PREVIEW_LIMIT } from "../core/summarise";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
@@ -124,6 +133,33 @@ async function runTimed<T>(
     } finally {
         limit.done();
     }
+}
+
+// The kind of a column from its Arrow type. A dictionary column counts as its value type.
+function kindOf(type: unknown): ColumnKind {
+    if (!(type instanceof DataType)) {
+        return "other";
+    }
+    let valueType: DataType = type;
+    if (DataType.isDictionary(type)) {
+        valueType = type.dictionary;
+    }
+    if (valueType.typeId === Type.Date) {
+        return "date";
+    }
+    if (valueType.typeId === Type.Timestamp) {
+        return "timestamp";
+    }
+    return "other";
+}
+
+function previewRowsOf(result: PreviewResult): PreviewRows {
+    return {
+        columns: result.columns,
+        kinds: result.columns.map((_name, index) => kindOf(result.types[index])),
+        rows: result.rows.slice(0, PREVIEW_LIMIT),
+        truncated: result.truncated || result.rows.length > PREVIEW_LIMIT
+    };
 }
 
 // Arrow gives an Int64 as a bigint. A node can also send a number or a numeric string.
@@ -337,11 +373,7 @@ export const studioBuilder: BuilderHost = {
             if (result.cancelled) {
                 throw stoppedError(limit.timedOut(), "preview");
             }
-            return {
-                columns: result.columns,
-                rows: result.rows.slice(0, PREVIEW_LIMIT),
-                truncated: result.truncated || result.rows.length > PREVIEW_LIMIT
-            };
+            return previewRowsOf(result);
         });
     },
     async countRows(blockId, signal) {
@@ -423,11 +455,7 @@ export const studioHost: StudioHost = {
             if (result.cancelled) {
                 throw stoppedError(limit.timedOut(), "query");
             }
-            return {
-                columns: result.columns,
-                rows: result.rows.slice(0, PREVIEW_LIMIT),
-                truncated: result.truncated || result.rows.length > PREVIEW_LIMIT
-            };
+            return previewRowsOf(result);
         });
     }
 };

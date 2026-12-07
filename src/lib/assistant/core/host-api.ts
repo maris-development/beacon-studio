@@ -62,8 +62,13 @@ export interface BuilderHost {
     preview(blockId: string, signal: AbortSignal): Promise<PreviewRows>;
 }
 
+/** How the host reads a column: Arrow gives a date and a timestamp as epoch milliseconds. */
+export type ColumnKind = "date" | "timestamp" | "other";
+
 export interface PreviewRows {
     columns: string[];
+    /** One entry per column, in the order of `columns`. */
+    kinds: ColumnKind[];
     rows: Record<string, unknown>[];
     truncated: boolean;
 }

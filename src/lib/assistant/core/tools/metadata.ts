@@ -360,7 +360,7 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
             }
             const stats = await host.runSql(node, statements[0], ctx.signal);
             const top = await host.runSql(node, statements[1], ctx.signal);
-            const summary = modelRows(stats.rows, 1)[0] ?? {};
+            const summary = modelRows(stats.rows, 1, stats.columns, stats.kinds)[0] ?? {};
             return {
                 table,
                 column: column.name,
@@ -368,7 +368,7 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
                 max: summary.max ?? null,
                 nulls: summary.nulls ?? null,
                 distinct_count: summary.distinct_count ?? null,
-                values: modelRows(top.rows, TOP_VALUES).map((row) => ({
+                values: modelRows(top.rows, TOP_VALUES, top.columns, top.kinds).map((row) => ({
                     value: row.value,
                     count: row.count
                 }))

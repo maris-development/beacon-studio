@@ -31,6 +31,7 @@ const RESULT: PreviewRows = {
         { TEMP: 3, name: "a" },
         { TEMP: 1, name: null }
     ],
+    kinds: ["other", "other"],
     truncated: false
 };
 
@@ -158,6 +159,22 @@ describe("preview_query", () => {
         expect("rows" in result.body).toBe(false);
     });
 
+    it("passes the column kinds to the summary", async () => {
+        const { builder } = makeBuilder(makeBlock(), {
+            preview: async () => ({
+                columns: ["d"],
+                kinds: ["date"],
+                rows: [{ d: 1329350400000 }],
+                truncated: false
+            })
+        });
+        const result = await run(builder, { ...OFF, statistics: true, rows: true });
+        expect(result.body.summaries).toEqual([
+            { name: "d", min: "2012-02-16", max: "2012-02-16", nulls: 0 }
+        ]);
+        expect(result.body.rows).toEqual([{ d: "2012-02-16" }]);
+    });
+
     it("adds summaries with the statistics permission", async () => {
         const { builder } = makeBuilder(makeBlock());
         const result = await run(builder, { ...OFF, statistics: true });
@@ -196,7 +213,7 @@ describe("preview_query", () => {
             tableSchema: async () => ({}),
             datasets: async () => [],
             functions: async () => [],
-            runSql: async () => ({ columns: [], rows: [], truncated: false })
+            runSql: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
         } as StudioHost;
         const names = (page: PageId) =>
             toolsForPage(
