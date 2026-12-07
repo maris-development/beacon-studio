@@ -117,9 +117,38 @@ describe("studioBuilder", () => {
         attach();
         const block = await studioBuilder.builderBlock();
         for (const clear of clears.splice(0)) clear();
+        const count = queryBlocks.all().length;
+        const draft = JSON.stringify(workspace.activeBlock?.draft);
 
         expect(() => studioBuilder.writeDraft(block.id, DRAFT)).toThrow(PAGE_ERROR);
         await expect(studioBuilder.builderBlock()).rejects.toThrow(PAGE_ERROR);
+        expect(queryBlocks.all()).toHaveLength(count);
+        expect(workspace.activeBlockId).toBe(block.id);
+        expect(JSON.stringify(workspace.activeBlock?.draft)).toBe(draft);
+    });
+
+    it("keeps the node of the SQL block for a new builder block", async () => {
+        const nodeA = addStudioNode();
+        const nodeB = addNode({ name: "Other", url: "https://other.test" });
+        const sqlBlock = workspace.addBlock();
+        await workspace.setBlockNode(sqlBlock.id, nodeB);
+        await workspace.setBlockMode(sqlBlock.id, "sql");
+        selectNode(nodeA.id);
+        attach();
+
+        const block = await studioBuilder.builderBlock();
+
+        expect(block.id).not.toBe(sqlBlock.id);
+        expect(block.node).toEqual({ name: "Other", url: "https://other.test" });
+    });
+
+    it("asks for a node when Studio has none", async () => {
+        workspace.addBlock();
+        attach();
+
+        await expect(studioBuilder.builderBlock()).rejects.toThrow(
+            "No Beacon node is selected. Ask the user to select a node in Studio."
+        );
     });
 
     it("reports a write the builder did not take", () => {

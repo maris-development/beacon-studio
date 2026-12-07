@@ -86,12 +86,17 @@ export const studioBuilder: BuilderHost = {
     },
     async builderBlock() {
         const workspace = requireWorkspace();
+        // list_tables read this node, so a new block must read it too.
+        let stored = getCurrentNode();
+        const previous = workspace.activeNode;
+        if (previous) {
+            stored = findByUrl(previous.url) ?? stored;
+        }
         let block = workspace.activeBlock;
         if (!block || queryModeOf(block) === "sql") {
             block = workspace.addBlock();
         }
         if (!hasNodeRef(block.node)) {
-            const stored = getCurrentNode();
             if (!stored) {
                 throw new ToolError(
                     "No Beacon node is selected. Ask the user to select a node in Studio."
