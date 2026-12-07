@@ -18,10 +18,12 @@
     import { replaceState } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { SHARE_LINK_PATH } from "@/stores/stored-query";
+    import { setActivePage } from "@/stores/active-page.svelte";
 
     const workspace = $state(new QueryWorkspace());
 
     onMount(() => {
+        const clearPage = setActivePage({ page: "workbench", workspace });
         const resolved = resolveUrlQuery(page.url);
 
         workspace.openFromUrl(resolved);
@@ -32,7 +34,10 @@
             });
         }
 
-        return () => workspace.destroy();
+        return () => {
+            clearPage();
+            workspace.destroy();
+        };
     });
 
     // const status = $derived(workspace.statusFor(workspace.activeBlock));

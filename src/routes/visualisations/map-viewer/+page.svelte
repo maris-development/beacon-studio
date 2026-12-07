@@ -20,6 +20,7 @@
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import type { CoordinatePair, SpatialSelection } from "@/geo/spatial-selection";
     import { addToast } from "@/stores/toasts";
+    import { setActivePage } from "@/stores/active-page.svelte";
     import { settings } from "@/stores/settings";
     import { t } from "@/i18n";
 
@@ -46,10 +47,14 @@
     onMount(() => {
         // A deep-link opens one more block. `?q=` comes from "open in workbench"
         // and brings the saved builder state. `?query=` comes from a share link.
+        const clearPage = setActivePage({ page: "map", workspace });
         const resolved = resolveUrlQuery(page.url);
         workspace.openFromUrl(resolved);
 
-        return () => workspace.destroy();
+        return () => {
+            clearPage();
+            workspace.destroy();
+        };
     });
 
     onMount(() => {
