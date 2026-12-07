@@ -233,6 +233,28 @@ A project changes the look through one folder, `src/brands/<name>/`. Guide: `src
 - The map takes the columns of a SQL block from the result schema, so its coordinate pair resolves only after the result.
 - A SQL block has no map area filter: the area writes into `compiled.filters`. `MapDrawTools` gets `lockedReason`, and `updateActiveSpatialFilter` ignores a SQL block.
 
+## Assistant (Experimental)
+Spec: `docs/plans/beacon-assistant.md`, section 5.11.
+
+- All code, styles, strings and tests live in `src/lib/assistant/`. Only `src/routes/+layout.svelte` imports it, and only its `index.ts`.
+- Only a build with `STUDIO_ASSISTANT=on` holds the assistant (`ASSISTANT_BUILD_ENABLED`). The layout imports it lazily behind that constant, so a build without the flag has no assistant code.
+- The default of `assistantEnabled` stays `true` in every build. A default from the flag would store `false` (see `setSetting`), and a later build with the flag would keep the window off.
+- Dev only: `STUDIO_ASSISTANT_PROXY=<https url>` forwards `/dev-proxy/assistant` to a provider that sends no CORS headers.
+- Folders and their imports (ESLint checks them):
+  - `core/`: pure TypeScript. It imports no `host`, `ui`, `state`, service, store, component or telemetry. Tests pass a fake `StudioHost` or `BuilderHost`.
+  - `host/`: the only folder that calls Studio services, stores and `QueryWorkspace`.
+  - `state/` and `ui/`: reach Studio only through `stores/settings`, `components/ui` and `Button`.
+- `SQLQueryBuilder.toSQL` (`beacon-api/query`) imports `@/utils`, which imports `$app/navigation`. Only `host/` calls it.
+- Seams in Studio: the flag (`vite.config.ts`, `build-info.ts`), the layout mount, the `assistantEnabled` setting, `addCatalog` in `i18n/index.ts`, `stores/active-page.svelte.ts`, and the boundary rules in `eslint.config.js`. A new seam needs a reason.
+- `stores/active-page.svelte.ts` is neutral. A page calls `setActivePage({ page, workspace })` on mount. The workbench and the map viewer do that now.
+- The strings live in `src/lib/assistant/locales/*.json`, under the prefix `assistant.`. The window adds them with `addCatalog`.
+- The toolkit is built per user message (`toolsForPage`) from the active page and the permissions. Builder tools exist only on the workbench.
+- A builder tool writes through `updateActiveDraft`. That call skips the write with no error while the block needs a draft seed, so the tool reads the block again and reports it.
+- `QueryBuilder` follows a table from another writer in an `$effect.pre`. A plain `$effect` runs after the parameter block effects, which then emit the old table with the new columns.
+- The model never runs a query of a block and never calls `queryStore.ensure`. The user clicks Run.
+- `count_rows` is the one exception: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows" (off by default). It skips the query store, the OPFS cache and the history, and has a 30 s limit.
+- The assistant calls use `makeBeaconClient`, so they send the node token. Beacon gives write rights only to the super-user Basic login, never to a bearer token, so these calls can only read.
+
 ## Persisted Data and Migrations (Important)
 Sort each persisted value into one class. The class decides whether a change needs a migration.
 
