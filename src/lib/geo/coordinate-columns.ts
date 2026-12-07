@@ -135,7 +135,7 @@ const NAME_RULES: ReadonlyArray<{ axis: Axis; pattern: RegExp; score: number; wh
         why: 'contains "longitude"'
     },
 
-    // Darwin Core joins a prefix to the word: `decimalLatitude`.
+    // Lower-case names join the word to a prefix: `decimallatitude`.
     { axis: "lat", pattern: /latitude/, score: 0.8, why: 'name holds "latitude"' },
     { axis: "lon", pattern: /longitude/, score: 0.8, why: 'name holds "longitude"' },
 
@@ -189,17 +189,21 @@ function scoreMetadata(
     return null;
 }
 
+/** Lower-case a name with a separator at each camelCase join, for matching only. */
+function matchKey(name: string): string {
+    return name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+}
+
 /** Strip the axis token out of a name, so a pair can be matched on the rest. */
 function stem(name: string): string {
-    return name
-        .toLowerCase()
+    return matchKey(name)
         .replace(/latitude|longitude|lat|lng|lon|long|northing|easting/g, "")
         .replace(/[_\-. ]+/g, "");
 }
 
 function scoreName(name: string, axis: Axis): { score: number; evidence: string[] } {
-    const lower = name.toLowerCase();
-    const best = NAME_RULES.filter((rule) => rule.axis === axis && rule.pattern.test(lower)).sort(
+    const key = matchKey(name);
+    const best = NAME_RULES.filter((rule) => rule.axis === axis && rule.pattern.test(key)).sort(
         (a, b) => b.score - a.score
     )[0];
 
@@ -207,7 +211,8 @@ function scoreName(name: string, axis: Axis): { score: number; evidence: string[
 
     /* A disqualifying token means the column describes a coordinate rather than
      * being one: `latitude_qc`, `lat_uncertainty`, `lon_bnds`. */
-    const blocked = DISQUALIFYING.find((token) => lower.includes(token));
+    // The leading separator lets `_min` also match `min_lat`.
+    const blocked = DISQUALIFYING.find((token) => `_${key}`.includes(token));
     if (blocked) return { score: 0, evidence: [`rejected: name contains "${blocked}"`] };
 
     return { score: best.score, evidence: [best.why] };

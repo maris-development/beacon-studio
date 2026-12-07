@@ -35,6 +35,15 @@ describe("detectCoordinateColumns", () => {
         ).toEqual(["decimalLatitude", "decimalLongitude"]);
     });
 
+    it("rejects bounding-box columns", () => {
+        expect(pairOf(["latitudeMin", "latitudeMax", "longitudeMin", "longitudeMax"])).toEqual([
+            null,
+            null
+        ]);
+        expect(pairOf(["minLat", "maxLat", "minLon", "maxLon"])).toEqual([null, null]);
+        expect(pairOf(["min_lat", "max_lat", "min_lon", "max_lon"])).toEqual([null, null]);
+    });
+
     it("keeps the existing name rules", () => {
         expect(pairOf(["LATITUDE", "LONGITUDE"])).toEqual(["LATITUDE", "LONGITUDE"]);
         expect(pairOf(["lat_dd", "lon_dd"])).toEqual(["lat_dd", "lon_dd"]);
