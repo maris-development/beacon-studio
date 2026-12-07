@@ -5,7 +5,9 @@ import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte
 import { parseEntries } from "@/data-browser/datasets";
 import type { QueryDraft } from "@/query/draft";
 import { findByUrl, getCurrentNode } from "@/services/beacon-node";
+import { readOnlyPreview } from "@/sql/guard";
 import { getActivePage } from "@/stores/active-page.svelte";
+import { getSettings } from "@/stores/settings";
 import { hasNodeRef, queryModeOf } from "@/stores/stored-query";
 import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../core/host-api";
 import { ToolError } from "../core/registry";
@@ -26,6 +28,39 @@ function clientFor(node: HostNode) {
         throw new Error("The node is no longer in Studio.");
     }
     return makeBeaconClient(stored);
+}
+
+const COUNT_TIMEOUT_MS = 30_000;
+
+function toSql(compiled: CompiledQuery): string {
+    try {
+        return SQLQueryBuilder.toSQL(compiled);
+    } catch {
+        throw new ToolError("Studio cannot convert this query to SQL.");
+    }
+}
+
+function stoppedError(timeout: AbortSignal): ToolError {
+    if (timeout.aborted) {
+        return new ToolError("The count took longer than 30 seconds.");
+    }
+    return new ToolError("The count stopped.");
+}
+
+// Arrow gives an Int64 as a bigint. A node can also send a number or a numeric string.
+function countOf(value: unknown): number {
+    let count = Number.NaN;
+    if (typeof value === "bigint") {
+        count = Number(value);
+    } else if (typeof value === "number") {
+        count = value;
+    } else if (typeof value === "string" && value.trim() !== "") {
+        count = Number(value);
+    }
+    if (!Number.isFinite(count)) {
+        throw new ToolError("The node gave no count.");
+    }
+    return count;
 }
 
 /** The page that shows now, or null. Reactive, because the active page store is. */
@@ -131,7 +166,60 @@ export const studioBuilder: BuilderHost = {
         }
     },
     querySql(compiled) {
-        return SQLQueryBuilder.toSQL(compiled);
+        return toSql(compiled);
+    },
+    async countRows(blockId, signal) {
+        const workspace = requireWorkspace();
+        if (workspace.activeBlockId !== blockId) {
+            throw new ToolError("The active block changed. Call get_query again.");
+        }
+        const compiled = workspace.activeBlock?.compiled;
+        if (!compiled) {
+            throw new ToolError(
+                "The query is not complete. Select a table and at least one column."
+            );
+        }
+        const node = workspace.activeNode;
+        if (!node) {
+            throw new ToolError(
+                "No Beacon node is selected. Ask the user to select a node in Studio."
+            );
+        }
+        const stored = findByUrl(node.url);
+        if (!stored) {
+            throw new ToolError("The node is no longer in Studio.");
+        }
+        const sql = `SELECT COUNT(*) AS count FROM (${toSql(compiled).replace(/;\s*$/, "")}) AS q`;
+        const timeout = AbortSignal.timeout(COUNT_TIMEOUT_MS);
+        const combined = AbortSignal.any([signal, timeout]);
+        const started = performance.now();
+        let rows: Record<string, unknown>[];
+        try {
+            const result = await readOnlyPreview(makeBeaconClient(stored), sql, {
+                signal: combined,
+                requireFilter: getSettings().requireQueryFilters
+            });
+            if (result.kind === "refused") {
+                throw new ToolError(`Studio refused the count SQL: ${result.reason.key}.`);
+            }
+            if (result.value.cancelled) {
+                throw stoppedError(timeout);
+            }
+            rows = result.value.rows;
+        } catch (error) {
+            if (error instanceof ToolError) {
+                throw error;
+            }
+            if (combined.aborted) {
+                throw stoppedError(timeout);
+            }
+            if (error instanceof Error) {
+                throw new ToolError(error.message);
+            }
+            throw new ToolError("The count failed.");
+        }
+        const seconds = Math.round((performance.now() - started) / 100) / 10;
+        return { count: countOf(rows[0]?.count), seconds };
     }
 };
 

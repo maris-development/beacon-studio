@@ -1,6 +1,7 @@
-// Mocked modules: none. jsdom gives the storage these stores use, and no test runs a query.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+// Mocked modules: `makeBeaconClient` of @/beacon-api/client gives a fake batch source. jsdom gives the storage.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SQLQueryBuilder } from "@/beacon-api/query";
+import { getSettings, setSetting } from "@/stores/settings";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { compileDraft, makeEmptyDraft, type QueryDraft } from "@/query/draft";
 import { addNode, getNodes, removeNode, selectNode } from "@/services/beacon-node";
@@ -10,7 +11,56 @@ import { snapshotNode } from "@/stores/stored-query";
 import { ToolError } from "../../core/registry";
 import { activePageId, studioBuilder, studioHost } from "../studio-host";
 
+const fake = vi.hoisted(() => {
+    const state = {
+        requests: [] as { url: string; sql: string }[],
+        count: 42n as unknown,
+        // Null sends one count batch. A function replaces the answer of the node.
+        answer: null as null | ((signal: AbortSignal) => Promise<never>)
+    };
+    return state;
+});
+
+vi.mock("@/beacon-api/client", async (importOriginal) => {
+    const original = await importOriginal<typeof import("@/beacon-api/client")>();
+    return {
+        ...original,
+        makeBeaconClient: (node: { url: string }) => ({
+            async queryBatches(query: { sql: string }, signal: AbortSignal) {
+                fake.requests.push({ url: node.url, sql: query.sql });
+                if (fake.answer) {
+                    return fake.answer(signal);
+                }
+                const batch = {
+                    schema: { fields: [{ name: "count", type: "Int64" }] },
+                    toArray: () => [{ count: fake.count }]
+                };
+                return {
+                    queryId: null,
+                    batches: (async function* () {
+                        yield batch;
+                    })()
+                };
+            }
+        })
+    };
+});
+
 const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the query.";
+
+const FILTERED: QueryDraft = {
+    tableName: "t",
+    selectedFields: [
+        {
+            name: "x",
+            type: "Float64",
+            selected_filters: [
+                { label: "x", filter_value: { type: "range_numeric", min: 1, max: 5 } }
+            ]
+        }
+    ],
+    outputFormat: "csv"
+} as QueryDraft;
 
 const DRAFT: QueryDraft = {
     tableName: "t",
@@ -191,5 +241,175 @@ describe("studioBuilder", () => {
             "The builder is still loading the block. Call get_query again."
         );
         expect(workspace.activeBlock?.draft).toBeNull();
+    });
+
+    it("gives a ToolError when Studio cannot convert the query", async () => {
+        expect(() => studioBuilder.querySql({} as never)).toThrow(
+            new ToolError("Studio cannot convert this query to SQL.")
+        );
+
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+        studioBuilder.writeDraft(block.id, FILTERED);
+        const spy = vi.spyOn(SQLQueryBuilder, "toSQL").mockImplementation(() => {
+            throw new Error("bad filter");
+        });
+        try {
+            await expect(studioBuilder.countRows(block.id, live())).rejects.toThrow(
+                new ToolError("Studio cannot convert this query to SQL.")
+            );
+        } finally {
+            spy.mockRestore();
+        }
+    });
+});
+
+function live(): AbortSignal {
+    return new AbortController().signal;
+}
+
+describe("studioBuilder.countRows", () => {
+    const requireFilters = getSettings().requireQueryFilters;
+
+    beforeEach(() => {
+        for (const node of getNodes()) removeNode(node.id);
+        queryBlocks.clear();
+        setActiveBlockId(null);
+        workspace = new QueryWorkspace();
+        fake.requests.length = 0;
+        fake.count = 42n;
+        fake.answer = null;
+        setSetting("requireQueryFilters", true);
+    });
+
+    afterEach(() => {
+        for (const clear of clears.splice(0)) clear();
+        workspace.destroy();
+        setSetting("requireQueryFilters", requireFilters);
+        vi.useRealTimers();
+    });
+
+    async function filledBlock(draft: QueryDraft = FILTERED) {
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+        studioBuilder.writeDraft(block.id, draft);
+        return block;
+    }
+
+    it("builds the count SQL", async () => {
+        const block = await filledBlock();
+        const inner = SQLQueryBuilder.toSQL(workspace.activeBlock!.compiled!).replace(/;$/, "");
+
+        const result = await studioBuilder.countRows(block.id, live());
+
+        expect(fake.requests.map((request) => request.sql)).toEqual([
+            `SELECT COUNT(*) AS count FROM (${inner}) AS q`
+        ]);
+        expect(result.count).toBe(42);
+        expect(typeof result.count).toBe("number");
+        expect(Number.isInteger(result.seconds * 10)).toBe(true);
+    });
+
+    it("sends the count on the node of the block", async () => {
+        const current = addStudioNode();
+        const other = addNode({ name: "Other", url: "https://other.test" });
+        selectNode(current.id);
+        attach();
+        const block = await studioBuilder.builderBlock();
+        await workspace.setBlockNode(block.id, other);
+        studioBuilder.writeDraft(block.id, FILTERED);
+
+        await studioBuilder.countRows(block.id, live());
+
+        expect(fake.requests.map((request) => request.url)).toEqual(["https://other.test"]);
+    });
+
+    it("stops the count on abort", async () => {
+        const block = await filledBlock();
+        const controller = new AbortController();
+        controller.abort();
+
+        await expect(studioBuilder.countRows(block.id, controller.signal)).rejects.toThrow(
+            new ToolError("The count stopped.")
+        );
+    });
+
+    it("stops the count after 30 seconds", async () => {
+        const block = await filledBlock();
+        vi.useFakeTimers();
+        fake.answer = () => new Promise<never>(() => {});
+
+        const pending = studioBuilder.countRows(block.id, live());
+        const checked = expect(pending).rejects.toThrow(
+            new ToolError("The count took longer than 30 seconds.")
+        );
+        await vi.advanceTimersByTimeAsync(30_000);
+        await checked;
+    });
+
+    it("gives the guard reason for refused SQL", async () => {
+        setSetting("requireQueryFilters", false);
+        // A backslash before a quote reads in another way in some dialects.
+        const block = await filledBlock({
+            ...FILTERED,
+            selectedFields: [{ name: "x\\", type: "Float64", selected_filters: [] }]
+        });
+
+        await expect(studioBuilder.countRows(block.id, live())).rejects.toThrow(
+            new ToolError("Studio refused the count SQL: workbench.sql.guard.backslashQuote.")
+        );
+        expect(fake.requests).toEqual([]);
+    });
+
+    it("follows the requireQueryFilters setting", async () => {
+        const block = await filledBlock({
+            ...FILTERED,
+            selectedFields: [{ name: "x", type: "Float64", selected_filters: [] }]
+        });
+
+        await expect(studioBuilder.countRows(block.id, live())).rejects.toThrow(
+            new ToolError("Studio refused the count SQL: workbench.sql.guard.noFilter.")
+        );
+        expect(fake.requests).toEqual([]);
+
+        setSetting("requireQueryFilters", false);
+        const result = await studioBuilder.countRows(block.id, live());
+        expect(result.count).toBe(42);
+        expect(fake.requests).toHaveLength(1);
+    });
+
+    it("gives the server message", async () => {
+        const block = await filledBlock();
+        fake.answer = async () => {
+            throw new Error("Table t does not exist.");
+        };
+
+        await expect(studioBuilder.countRows(block.id, live())).rejects.toThrow(
+            new ToolError("Table t does not exist.")
+        );
+    });
+
+    it("reads a count as a number or a numeric string", async () => {
+        const block = await filledBlock();
+        fake.count = 7;
+        expect((await studioBuilder.countRows(block.id, live())).count).toBe(7);
+        fake.count = "12";
+        expect((await studioBuilder.countRows(block.id, live())).count).toBe(12);
+        fake.count = "many";
+        await expect(studioBuilder.countRows(block.id, live())).rejects.toThrow(
+            new ToolError("The node gave no count.")
+        );
+    });
+
+    it("refuses a count after the active block changed", async () => {
+        const block = await filledBlock();
+        workspace.addBlock();
+
+        await expect(studioBuilder.countRows(block.id, live())).rejects.toThrow(
+            "The active block changed. Call get_query again."
+        );
+        expect(fake.requests).toEqual([]);
     });
 });

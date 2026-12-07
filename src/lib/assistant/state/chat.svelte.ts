@@ -352,7 +352,12 @@ const metadataCache = new MetadataCache(studioHost);
 
 // The tools follow the page, so each user message gets a new toolkit.
 function makeToolkit(): Toolkit {
-    const entries = toolsForPage(studioHost, studioBuilder, metadataCache);
+    const entries = toolsForPage(
+        studioHost,
+        studioBuilder,
+        metadataCache,
+        get(assistantConfig).permissions
+    );
     return {
         definitions: toolDefinitions(entries),
         run: (call, signal) =>

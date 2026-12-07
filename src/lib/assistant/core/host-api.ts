@@ -43,4 +43,6 @@ export interface BuilderHost {
     builderBlock(): Promise<BuilderBlock>;
     writeDraft(blockId: string, draft: QueryDraft, pair?: CoordinatePair | null): void;
     querySql(compiled: CompiledQuery): string;
+    /** Counts the rows of the active block on its node. */
+    countRows(blockId: string, signal: AbortSignal): Promise<{ count: number; seconds: number }>;
 }

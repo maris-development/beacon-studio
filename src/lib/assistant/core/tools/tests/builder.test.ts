@@ -4,7 +4,7 @@ import { makeRingSelection } from "@/geo/spatial-selection";
 import type { QueryDraft } from "@/query/draft";
 import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { runToolCall, type ToolContext } from "../../registry";
+import { runToolCall, ToolError, type ToolContext } from "../../registry";
 import type { AssistantPermissions } from "../../types";
 import { builderTools, toolsForPage } from "../builder";
 
@@ -38,8 +38,11 @@ const PERMISSIONS: AssistantPermissions = {
     statistics: false,
     rows: false,
     sql: false,
-    ownLanguage: false
+    ownLanguage: false,
+    count: false
 };
+
+const COUNT_ON: AssistantPermissions = { ...PERMISSIONS, count: true };
 
 function emptyDraft(): QueryDraft {
     return { tableName: "", selectedFields: [], outputFormat: "arrow" };
@@ -66,8 +69,17 @@ interface Write {
     args: unknown[];
 }
 
-function makeBuilder(block: BuilderBlock | null, page: PageId | null = "workbench") {
+type CountRows = BuilderHost["countRows"];
+
+const COUNT_42: CountRows = async () => ({ count: 42, seconds: 0.3 });
+
+function makeBuilder(
+    block: BuilderBlock | null,
+    page: PageId | null = "workbench",
+    countRows: CountRows = COUNT_42
+) {
     const writes: Write[] = [];
+    const counts: string[] = [];
     let builderBlockCalls = 0;
     const builder: BuilderHost = {
         page: () => page,
@@ -85,14 +97,18 @@ function makeBuilder(block: BuilderBlock | null, page: PageId | null = "workbenc
                 block = { ...block, draft };
             }
         },
-        querySql: (compiled) => `SQL of ${JSON.stringify(compiled)}`
+        querySql: (compiled) => `SQL of ${JSON.stringify(compiled)}`,
+        countRows: (id, signal) => {
+            counts.push(id);
+            return countRows(id, signal);
+        }
     };
-    return { builder, writes, builderBlockCalls: () => builderBlockCalls };
+    return { builder, writes, counts, builderBlockCalls: () => builderBlockCalls };
 }
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}) {
-    const tools = builderTools(host, builder, new MetadataCache(host));
-    const ctx: ToolContext = { permissions: PERMISSIONS, signal: new AbortController().signal };
+    const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
+    const ctx: ToolContext = { permissions: COUNT_ON, signal: new AbortController().signal };
     const outcome = await runToolCall(
         tools,
         { id: "c", name, arguments: JSON.stringify(args) },
@@ -430,17 +446,100 @@ describe("builder tools", () => {
 
     it("marks only the get tools as read-only", () => {
         const { builder } = makeBuilder(makeBlock());
-        const tools = builderTools(host, builder, new MetadataCache(host));
+        const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
         expect(tools.filter((tool) => tool.readOnly).map((tool) => tool.name)).toEqual([
             "get_query",
-            "get_query_sql"
+            "get_query_sql",
+            "count_rows"
         ]);
+    });
+
+    it("offers count_rows only with the permission", () => {
+        const cache = new MetadataCache(host);
+        const names = (page: PageId, permissions: AssistantPermissions) =>
+            toolsForPage(host, makeBuilder(makeBlock(), page).builder, cache, permissions).map(
+                (tool) => tool.name
+            );
+        expect(names("workbench", PERMISSIONS)).not.toContain("count_rows");
+        expect(names("map", COUNT_ON)).not.toContain("count_rows");
+        const withCount = names("workbench", COUNT_ON);
+        expect(withCount.indexOf("count_rows")).toBe(withCount.indexOf("get_query_sql") + 1);
+        const tool = toolsForPage(host, makeBuilder(makeBlock()).builder, cache, COUNT_ON).find(
+            (entry) => entry.name === "count_rows"
+        );
+        expect(tool?.description).toBe(
+            "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before the user clicks Run."
+        );
+        expect(tool?.readOnly).toBe(true);
+    });
+
+    it("counts the rows of the active block", async () => {
+        const { builder, writes, counts, builderBlockCalls } = makeBuilder(
+            makeBlock({ draft: filledDraft(), compiled: COMPILED })
+        );
+        const result = await run(builder, "count_rows");
+        expect(result.ok).toBe(true);
+        expect(result.body).toEqual({ count: 42, seconds: 0.3 });
+        expect(counts).toEqual(["b1"]);
+        expect(writes).toEqual([]);
+        expect(builderBlockCalls()).toBe(0);
+    });
+
+    it("refuses a count for a SQL block", async () => {
+        const { builder, counts } = makeBuilder(makeBlock({ mode: "sql", draft: null }));
+        const result = await run(builder, "count_rows");
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe(
+            "count_rows counts a builder block. This block is a SQL block."
+        );
+        expect(counts).toEqual([]);
+    });
+
+    it("refuses a count for an incomplete query", async () => {
+        for (const block of [makeBlock({ compiled: null }), null]) {
+            const { builder, counts } = makeBuilder(block);
+            const result = await run(builder, "count_rows");
+            expect(result.ok).toBe(false);
+            expect(result.body.error).toBe(
+                "The query is not complete. Select a table and at least one column."
+            );
+            expect(counts).toEqual([]);
+        }
+    });
+
+    it("passes the server message through", async () => {
+        const failing: CountRows = async () => {
+            throw new ToolError("Table ctd does not exist.");
+        };
+        const { builder } = makeBuilder(makeBlock({ compiled: COMPILED }), "workbench", failing);
+        const result = await run(builder, "count_rows");
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe("Table ctd does not exist.");
+    });
+
+    it("gives the page error for count_rows off the workbench", async () => {
+        const { builder, counts } = makeBuilder(makeBlock({ compiled: COMPILED }), "map");
+        const result = await run(builder, "count_rows");
+        expect(result.body.error).toBe(
+            "Open the Data Explorer (/queries/workbench) to change the query."
+        );
+        expect(counts).toEqual([]);
     });
 
     it("offers builder tools only on the workbench", () => {
         const cache = new MetadataCache(host);
-        const onBench = toolsForPage(host, makeBuilder(makeBlock(), "workbench").builder, cache);
-        const onMap = toolsForPage(host, makeBuilder(makeBlock(), "map").builder, cache);
+        const onBench = toolsForPage(
+            host,
+            makeBuilder(makeBlock(), "workbench").builder,
+            cache,
+            PERMISSIONS
+        );
+        const onMap = toolsForPage(
+            host,
+            makeBuilder(makeBlock(), "map").builder,
+            cache,
+            PERMISSIONS
+        );
         expect(onBench.map((tool) => tool.name)).toEqual([
             "list_tables",
             "describe_table",
@@ -464,7 +563,12 @@ describe("builder tools", () => {
 
     it("tells the model that filters on one column are AND-joined", () => {
         const cache = new MetadataCache(host);
-        const tools = builderTools(host, makeBuilder(makeBlock(), "workbench").builder, cache);
+        const tools = builderTools(
+            host,
+            makeBuilder(makeBlock(), "workbench").builder,
+            cache,
+            PERMISSIONS
+        );
         const tool = tools.find((entry) => entry.name === "set_column_filters");
         expect(tool?.description).toContain("Several filters on one column are AND-joined.");
         expect(tool?.description).toContain("Use one filter per column. Use between for a range.");

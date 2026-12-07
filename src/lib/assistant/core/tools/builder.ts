@@ -17,6 +17,7 @@ import type { BuilderBlock, BuilderHost, HostNode, StudioHost } from "../host-ap
 import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../registry";
 import type { ColumnInfo } from "../table-schema";
+import type { AssistantPermissions } from "../types";
 import type { JsonSchema } from "../validate";
 import { metadataTools, resolveTable } from "./metadata";
 
@@ -39,6 +40,7 @@ const NULLABLE_VALUE = { type: ["string", "number", "null"] };
 const NULLABLE_STRING = { type: ["string", "null"] };
 
 const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the query.";
+const INCOMPLETE_ERROR = "The query is not complete. Select a table and at least one column.";
 
 function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
     return {
@@ -190,7 +192,8 @@ function readText(value: unknown): string | null {
 export function builderTools(
     host: StudioHost,
     builder: BuilderHost,
-    cache: MetadataCache
+    cache: MetadataCache,
+    permissions: AssistantPermissions
 ): ToolEntry[] {
     // The block that the tool read is old after a write, so read the compiled query again.
     const describeWritten = (
@@ -229,11 +232,31 @@ export function builderTools(
                 );
             }
             if (!block?.compiled) {
-                throw new ToolError(
-                    "The query is not complete. Select a table and at least one column."
-                );
+                throw new ToolError(INCOMPLETE_ERROR);
             }
             return { sql: builder.querySql(block.compiled) };
+        }
+    };
+
+    const countRows: ToolEntry = {
+        name: "count_rows",
+        description:
+            "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before the user clicks Run.",
+        parameters: strictObject({}),
+        readOnly: true,
+        async run(_args, ctx) {
+            requireWorkbench(builder);
+            const block = builder.block();
+            if (block?.mode === "sql") {
+                throw new ToolError(
+                    "count_rows counts a builder block. This block is a SQL block."
+                );
+            }
+            if (!block?.compiled) {
+                throw new ToolError(INCOMPLETE_ERROR);
+            }
+            const { count, seconds } = await builder.countRows(block.id, ctx.signal);
+            return { count, seconds };
         }
     };
 
@@ -360,18 +383,23 @@ export function builderTools(
         }
     };
 
-    return [getQuery, getQuerySql, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
+    const reads = [getQuery, getQuerySql];
+    if (permissions.count) {
+        reads.push(countRows);
+    }
+    return [...reads, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
 }
 
 /** The tools of one turn: metadata always, builder tools only on the workbench. */
 export function toolsForPage(
     host: StudioHost,
     builder: BuilderHost,
-    cache: MetadataCache
+    cache: MetadataCache,
+    permissions: AssistantPermissions
 ): ToolEntry[] {
     const tools = metadataTools(host, cache);
     if (builder.page() !== "workbench") {
         return tools;
     }
-    return [...tools, ...builderTools(host, builder, cache)];
+    return [...tools, ...builderTools(host, builder, cache, permissions)];
 }
