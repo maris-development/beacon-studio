@@ -474,7 +474,7 @@ export class MapViewController {
     /** Remove the current result from the map. */
     clearQueryResult(): void {
         this.entry = null;
-        this.table = null;
+        this.clearLayer();
         this.isLoading = false;
     }
 
@@ -536,7 +536,8 @@ export class MapViewController {
     }
 
     private async prepareTable(keepCamera: boolean): Promise<void> {
-        if (!this.entry) {
+        const entry = this.entry;
+        if (!entry) {
             addToast({ type: "error", key: "table.toast.noData" });
             return;
         }
@@ -548,14 +549,17 @@ export class MapViewController {
             return;
         }
 
+        let table: ApacheArrow.Table;
         try {
-            this.table = await queryStore.mapTable(
-                this.entry,
+            table = await queryStore.mapTable(
+                entry,
                 this.latitudeColumnName,
                 this.longitudeColumnName,
                 groupByDecimals()
             );
         } catch (error) {
+            // A newer run or a block switch owns the map now.
+            if (this.entry !== entry) return;
             this.clearLayer();
             this.isLoading = false;
             addToast({
@@ -566,9 +570,11 @@ export class MapViewController {
             return;
         }
 
+        if (this.entry !== entry) return;
+        this.table = table;
         this.isLoading = false;
 
-        if (this.table.numRows === 0 && (this.entry?.rowCount ?? 0) > 0) {
+        if (table.numRows === 0 && entry.rowCount > 0) {
             addToast({ type: "warning", key: "map.toast.noCoordinates" });
         }
 
