@@ -345,6 +345,32 @@ describe("builder tools", () => {
         const { builder } = makeBuilder(makeBlock({ mode: "sql", draft: null }));
         const result = await run(builder, "set_table", { table_name: "ctd" });
         expect(result.ok).toBe(false);
+        expect(result.body.error).toBe(
+            "The active block is a SQL block. Switch it to the builder first."
+        );
+    });
+
+    it("reads an antimeridian box back", async () => {
+        const pair: CoordinatePair = { latitude: "Latitude", longitude: "Longitude" };
+        const { builder } = makeBuilder(
+            makeBlock({ draft: { ...filledDraft(), spatialFilter: null }, coordinateColumns: pair })
+        );
+        const result = await run(builder, "set_area", {
+            west: 170,
+            south: 0,
+            east: -170,
+            north: 10
+        });
+        expect(result.ok).toBe(true);
+        expect(result.body.area).toEqual({ west: 170, south: 0, east: -170, north: 10 });
+    });
+
+    it("needs at least one column", async () => {
+        const { builder, writes } = makeBuilder(makeBlock({ draft: filledDraft() }));
+        const result = await run(builder, "set_columns", { columns: [] });
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe("Give at least one column.");
+        expect(writes).toEqual([]);
     });
 
     it("marks only get_query as read-only", () => {
