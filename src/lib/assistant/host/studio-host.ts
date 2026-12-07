@@ -3,6 +3,7 @@ import { SQLQueryBuilder } from "@/beacon-api/query";
 import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { parseEntries } from "@/data-browser/datasets";
+import type { Message } from "@/i18n";
 import type { QueryDraft } from "@/query/draft";
 import { findByUrl, getCurrentNode } from "@/services/beacon-node";
 import { readOnlyPreview } from "@/sql/guard";
@@ -11,6 +12,7 @@ import { getSettings } from "@/stores/settings";
 import { hasNodeRef, queryModeOf } from "@/stores/stored-query";
 import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../core/host-api";
 import { ToolError } from "../core/registry";
+import { INCOMPLETE_ERROR } from "../core/tools/builder";
 
 const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the query.";
 
@@ -40,11 +42,58 @@ function toSql(compiled: CompiledQuery): string {
     }
 }
 
-function stoppedError(timeout: AbortSignal): ToolError {
-    if (timeout.aborted) {
+function stoppedError(timedOut: boolean): ToolError {
+    if (timedOut) {
         return new ToolError("The count took longer than 30 seconds.");
     }
     return new ToolError("The count stopped.");
+}
+
+interface CountSignal {
+    signal: AbortSignal;
+    timedOut(): boolean;
+    done(): void;
+}
+
+// The stop signal of the user plus the time limit of a count.
+function countSignal(stop: AbortSignal): CountSignal {
+    if (typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function") {
+        const timeout = AbortSignal.timeout(COUNT_TIMEOUT_MS);
+        return {
+            signal: AbortSignal.any([stop, timeout]),
+            timedOut: () => timeout.aborted,
+            done: () => {}
+        };
+    }
+    // Older browsers have no AbortSignal.any.
+    const controller = new AbortController();
+    let timedOut = false;
+    const forward = () => controller.abort();
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, COUNT_TIMEOUT_MS);
+    if (stop.aborted) {
+        controller.abort();
+    } else {
+        stop.addEventListener("abort", forward);
+    }
+    return {
+        signal: controller.signal,
+        timedOut: () => timedOut,
+        done: () => {
+            clearTimeout(timer);
+            stop.removeEventListener("abort", forward);
+        }
+    };
+}
+
+// The model gets the guard key, plus its values when the reason has them.
+function reasonText(reason: Message): string {
+    if (reason.values && Object.keys(reason.values).length > 0) {
+        return `${reason.key} ${JSON.stringify(reason.values)}`;
+    }
+    return reason.key;
 }
 
 // Arrow gives an Int64 as a bigint. A node can also send a number or a numeric string.
@@ -175,9 +224,7 @@ export const studioBuilder: BuilderHost = {
         }
         const compiled = workspace.activeBlock?.compiled;
         if (!compiled) {
-            throw new ToolError(
-                "The query is not complete. Select a table and at least one column."
-            );
+            throw new ToolError(INCOMPLETE_ERROR);
         }
         const node = workspace.activeNode;
         if (!node) {
@@ -190,33 +237,34 @@ export const studioBuilder: BuilderHost = {
             throw new ToolError("The node is no longer in Studio.");
         }
         const sql = `SELECT COUNT(*) AS count FROM (${toSql(compiled).replace(/;\s*$/, "")}) AS q`;
-        const timeout = AbortSignal.timeout(COUNT_TIMEOUT_MS);
-        const combined = AbortSignal.any([signal, timeout]);
+        const limit = countSignal(signal);
         const started = performance.now();
         let rows: Record<string, unknown>[];
         try {
             const result = await readOnlyPreview(makeBeaconClient(stored), sql, {
-                signal: combined,
+                signal: limit.signal,
                 requireFilter: getSettings().requireQueryFilters
             });
             if (result.kind === "refused") {
-                throw new ToolError(`Studio refused the count SQL: ${result.reason.key}.`);
+                throw new ToolError(`Studio refused the count SQL: ${reasonText(result.reason)}.`);
             }
             if (result.value.cancelled) {
-                throw stoppedError(timeout);
+                throw stoppedError(limit.timedOut());
             }
             rows = result.value.rows;
         } catch (error) {
             if (error instanceof ToolError) {
                 throw error;
             }
-            if (combined.aborted) {
-                throw stoppedError(timeout);
+            if (limit.signal.aborted) {
+                throw stoppedError(limit.timedOut());
             }
             if (error instanceof Error) {
                 throw new ToolError(error.message);
             }
             throw new ToolError("The count failed.");
+        } finally {
+            limit.done();
         }
         const seconds = Math.round((performance.now() - started) / 100) / 10;
         return { count: countOf(rows[0]?.count), seconds };

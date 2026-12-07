@@ -40,7 +40,8 @@ const NULLABLE_VALUE = { type: ["string", "number", "null"] };
 const NULLABLE_STRING = { type: ["string", "null"] };
 
 const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the query.";
-const INCOMPLETE_ERROR = "The query is not complete. Select a table and at least one column.";
+export const INCOMPLETE_ERROR =
+    "The query is not complete. Select a table and at least one column.";
 
 function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
     return {
@@ -245,6 +246,10 @@ export function builderTools(
         parameters: strictObject({}),
         readOnly: true,
         async run(_args, ctx) {
+            // The user can turn the permission off during a turn.
+            if (!ctx.permissions.count) {
+                throw new ToolError("Counting rows is off in the assistant settings.");
+            }
             requireWorkbench(builder);
             const block = builder.block();
             if (block?.mode === "sql") {

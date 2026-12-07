@@ -507,6 +507,22 @@ describe("builder tools", () => {
         }
     });
 
+    it("refuses a count when the permission goes off", async () => {
+        const { builder, counts } = makeBuilder(makeBlock({ compiled: COMPILED }));
+        // The toolkit holds count_rows, but the run reads the permissions of now.
+        const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
+        const outcome = await runToolCall(
+            tools,
+            { id: "c", name: "count_rows", arguments: "{}" },
+            { permissions: PERMISSIONS, signal: new AbortController().signal }
+        );
+        expect(outcome.ok).toBe(false);
+        expect(JSON.parse(outcome.content).error).toBe(
+            "Counting rows is off in the assistant settings."
+        );
+        expect(counts).toEqual([]);
+    });
+
     it("passes the server message through", async () => {
         const failing: CountRows = async () => {
             throw new ToolError("Table ctd does not exist.");
