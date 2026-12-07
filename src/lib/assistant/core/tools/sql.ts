@@ -3,7 +3,7 @@ import { hasRowFilter, readOnlyReason } from "@/sql/guard";
 import type { BuilderBlock, BuilderHost } from "../host-api";
 import { ToolError, type ToolEntry } from "../registry";
 import type { AssistantPermissions } from "../types";
-import { requireWorkbench, strictObject } from "./builder";
+import { requireWorkbench, strictObject } from "./common";
 
 const MAX_SQL_LENGTH = 20000;
 

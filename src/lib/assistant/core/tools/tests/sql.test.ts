@@ -199,9 +199,11 @@ describe("set_sql", () => {
 
     it("gives the guard key and its values in the refusal", async () => {
         const { builder } = makeBuilder(makeBlock());
-        const result = await run(builder, "set_sql", { sql: "SELECT 1; DROP TABLE t" });
+        const result = await run(builder, "set_sql", { sql: "SELECT 1 FROM t WHERE DROP" });
         expect(result.ok).toBe(false);
-        expect(JSON.stringify(result.body)).toContain("workbench.sql.guard.");
+        expect(result.body.error).toBe(
+            'Studio refused the SQL: workbench.sql.guard.writeWord {"word":"DROP"}.'
+        );
     });
 });
 

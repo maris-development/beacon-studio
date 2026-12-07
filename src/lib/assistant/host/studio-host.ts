@@ -13,8 +13,7 @@ import { hasNodeRef, queryModeOf, sqlTextOf } from "@/stores/stored-query";
 import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../core/host-api";
 import { ToolError } from "../core/registry";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
-
-const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the query.";
+import { PAGE_ERROR } from "../core/tools/common";
 
 function toHostNode(node: BeaconNode | null): HostNode | null {
     if (!node) {
