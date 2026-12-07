@@ -580,6 +580,7 @@
         "selectQuery": "Seleziona sopra una query valida per vederla sulla mappa.",
         "toast": {
             "groupFailed": "Impossibile raggruppare il dataset per lat/lon:",
+            "noCoordinates": "Nessuna riga di questo risultato ha latitudine e longitudine. La mappa non ha punti da mostrare.",
             "pickDataColumn": "Seleziona la colonna dati da mostrare nel visualizzatore mappa. Per impostazione predefinita, la mappa mostra la prima colonna dati (numerica).",
             "noDataColumn": "Questa query non ha una colonna dati da mostrare sulla mappa."
         },

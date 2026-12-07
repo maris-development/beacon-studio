@@ -580,6 +580,7 @@
         "selectQuery": "Select a valid query above to see it on the map.",
         "toast": {
             "groupFailed": "Failed to group dataset by lat/lon:",
+            "noCoordinates": "No row in this result has a latitude and a longitude. The map has no points to show.",
             "pickDataColumn": "Make sure to select the data column you want to display in the map viewer. By default, the first (numerical) data column is displayed.",
             "noDataColumn": "This query has no data column to display on the map."
         },

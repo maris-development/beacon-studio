@@ -163,3 +163,20 @@ describe("groupByCoordinate with missing values", () => {
         ).toHaveLength(2);
     });
 });
+
+describe("map point table without any coordinate", () => {
+    const table = new ApacheArrow.Table({
+        lat: ApacheArrow.vectorFromArray([null, null], new ApacheArrow.Float64()),
+        lon: ApacheArrow.vectorFromArray([null, null], new ApacheArrow.Float64()),
+        temp: ApacheArrow.vectorFromArray([1, 2], new ApacheArrow.Float64())
+    });
+
+    it("gives an empty point table", () => {
+        const grouped = ApacheArrowUtils.groupByCoordinate(table, "lat", "lon", 3);
+        const points = ApacheArrowUtils.addPointGeometryColumn(grouped, "lat", "lon");
+
+        expect(grouped.numRows).toBe(0);
+        expect(points.numRows).toBe(0);
+        expect(points.schema.fields.map((field) => field.name)).toContain("geometry");
+    });
+});

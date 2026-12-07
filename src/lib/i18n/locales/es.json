@@ -580,6 +580,7 @@
         "selectQuery": "Selecciona arriba una consulta válida para verla en el mapa.",
         "toast": {
             "groupFailed": "No se pudo agrupar el conjunto de datos por lat/lon:",
+            "noCoordinates": "Ninguna fila de este resultado tiene latitud y longitud. El mapa no tiene puntos que mostrar.",
             "pickDataColumn": "Asegúrate de seleccionar la columna de datos que quieres mostrar en el visor de mapas. Por defecto se muestra la primera columna de datos (numérica).",
             "noDataColumn": "Esta consulta no tiene ninguna columna de datos para mostrar en el mapa."
         },

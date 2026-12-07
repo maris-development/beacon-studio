@@ -557,6 +557,8 @@ export class MapViewController {
                 groupByDecimals()
             );
         } catch (error) {
+            this.clearLayer();
+            this.isLoading = false;
             addToast({
                 type: "error",
                 key: "map.toast.groupFailed",
@@ -566,6 +568,10 @@ export class MapViewController {
         }
 
         this.isLoading = false;
+
+        if (this.table.numRows === 0 && (this.entry?.rowCount ?? 0) > 0) {
+            addToast({ type: "warning", key: "map.toast.noCoordinates" });
+        }
 
         // A block with a stored camera keeps it. Only a block with no stored
         // camera gets a map that fits the data.
