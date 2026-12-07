@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, untrack } from "svelte";
     import type { BeaconNode } from "@/beacon-api/types";
     import { BeaconClient } from "@/beacon-api/client";
     import { track } from "@/telemetry";
@@ -209,6 +209,26 @@
     const activeTable = $derived.by(() => {
         if (!nodeReady) return "";
         return selected_table_name;
+    });
+
+    // Not reactive: only a change of the draft table counts, never a pick of the user.
+    let lastSeenDraftTable = initialDraft?.tableName ?? "";
+
+    // Follows a table that another writer puts in the draft.
+    $effect(() => {
+        const incoming = initialDraft?.tableName ?? "";
+        if (incoming === lastSeenDraftTable) return;
+        if (!incoming) {
+            lastSeenDraftTable = incoming;
+            return;
+        }
+        // Wait for the table list. This effect runs again when it arrives.
+        if (!table_names.includes(incoming)) return;
+        lastSeenDraftTable = incoming;
+        // Untracked, so a pick of the user does not run this effect.
+        untrack(() => {
+            if (selected_table_name !== incoming) selected_table_name = incoming;
+        });
     });
 
     $effect(() => {
