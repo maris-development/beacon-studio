@@ -251,9 +251,12 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
 - The toolkit is built per user message (`toolsForPage`) from the active page and the permissions. Builder tools exist only on the workbench.
 - A builder tool writes through `updateActiveDraft`. That call skips the write with no error while the block needs a draft seed, so the tool reads the block again and reports it.
 - `QueryBuilder` follows a table from another writer in an `$effect.pre`. A plain `$effect` runs after the parameter block effects, which then emit the old table with the new columns.
-- The model never runs a query of a block and never calls `queryStore.ensure`. The user clicks Run.
-- `count_rows` is the one exception: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows" (off by default). It skips the query store, the OPFS cache and the history, and has a 30 s limit.
-- `get_column_values` is the other exception: two read-only statements through `StudioHost.runSql` (`readOnlyPreview`, `requireFilter: false`, 30 s), after one user approval. It exists only with the permission "statistics", on every page.
+- The model never calls `queryStore.ensure`, the OPFS cache or the query history. A full run stays with the Run button.
+- Every query that a tool sends waits for an approval card (`ToolContext.approve`). A Stop denies a waiting card.
+  - `preview_query`: the active block on its node, max 100 rows and 30 s. A SQL block goes through `readOnlyPreview`, which reads up to 500 rows; the tool cuts to 100.
+  - `get_column_values`: two statements through `StudioHost.runSql` (`readOnlyPreview`, `requireFilter: false`, 30 s), after one approval. It exists only with the permission "statistics", on every page.
+- `count_rows` is the one exception with no card: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows" (off by default), 30 s.
+- The approval card always names the row count and the column names as data for the provider. The statistics and rows items follow their permissions (`approvalItems`).
 - The assistant calls use `makeBeaconClient`, so they send the node token. Beacon gives write rights only to the super-user Basic login, never to a bearer token, so these calls can only read.
 
 ## Persisted Data and Migrations (Important)
