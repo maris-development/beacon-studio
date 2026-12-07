@@ -252,7 +252,7 @@ export function builderTools(
     const setColumnFilters: ToolEntry = {
         name: "set_column_filters",
         description:
-            "Replace the filters of one column. op is between, gt, gte, lt, lte, eq, neq, is_null or is_not_null. between uses min and max, the others use value. Adds the column when it is not selected.",
+            "Replace the filters of one column. op is between, gt, gte, lt, lte, eq, neq, is_null or is_not_null. between uses min and max, the others use value. Several filters on one column are AND-joined. Use one filter per column. Use between for a range. Adds the column when it is not selected.",
         parameters: strictObject({
             column: { type: "string", minLength: 1 },
             filters: {

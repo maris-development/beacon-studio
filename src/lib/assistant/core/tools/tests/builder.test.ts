@@ -404,4 +404,12 @@ describe("builder tools", () => {
             "list_datasets"
         ]);
     });
+
+    it("tells the model that filters on one column are AND-joined", () => {
+        const cache = new MetadataCache(host);
+        const tools = builderTools(host, makeBuilder(makeBlock(), "workbench").builder, cache);
+        const tool = tools.find((entry) => entry.name === "set_column_filters");
+        expect(tool?.description).toContain("Several filters on one column are AND-joined.");
+        expect(tool?.description).toContain("Use one filter per column. Use between for a range.");
+    });
 });
