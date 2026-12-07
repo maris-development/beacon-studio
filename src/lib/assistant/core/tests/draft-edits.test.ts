@@ -137,13 +137,42 @@ describe("draft edits", () => {
         );
         expect(result.selectedFields[0].selected_filters[0].filter_value).toEqual({
             type: "range_timestamp",
-            min: "2020-01-01T00:00:00.000Z",
-            max: "2020-02-01T00:00:00.000Z"
+            min: "2020-01-01T00:00:00Z",
+            max: "2020-02-01T00:00:00Z"
         });
         const only = ok(withTimeRange(draft(), STAMP, "2020-01-01T00:00:00Z", null));
         expect(only.selectedFields[0].selected_filters[0].filter_value.type).toBe(
             "greater_than_or_equals_timestamp"
         );
+    });
+
+    it("reads a time with no zone as UTC", () => {
+        const result = ok(withTimeRange(draft(), STAMP, "2020-01-31T12:00:00", "2020-02-01"));
+        expect(result.selectedFields[0].selected_filters[0].filter_value).toEqual({
+            type: "range_timestamp",
+            min: "2020-01-31T12:00:00Z",
+            max: "2020-02-01T00:00:00Z"
+        });
+        const offset = ok(withTimeRange(draft(), STAMP, "2020-01-31T12:00:00+01:00", null));
+        expect(offset.selectedFields[0].selected_filters[0].filter_value).toEqual({
+            type: "greater_than_or_equals_timestamp",
+            value: "2020-01-31T11:00:00Z"
+        });
+    });
+
+    it("keeps non-zero milliseconds", () => {
+        const result = ok(withTimeRange(draft(), STAMP, "2020-01-31T12:00:00.250Z", null));
+        expect(result.selectedFields[0].selected_filters[0].filter_value).toEqual({
+            type: "greater_than_or_equals_timestamp",
+            value: "2020-01-31T12:00:00.250Z"
+        });
+    });
+
+    it("refuses west equal to east", () => {
+        const pair = { latitude: "lat", longitude: "lon" };
+        const message = errorOf(withBox(draft(), { west: 5, south: 0, east: 5, north: 10 }, pair));
+        expect(message).toContain("West 5");
+        expect(message).toContain("east 5");
     });
 
     it("cuts a date column to the day", () => {

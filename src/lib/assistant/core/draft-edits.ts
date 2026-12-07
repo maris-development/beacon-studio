@@ -43,6 +43,8 @@ export interface Box {
 
 type ValueKind = "numeric" | "string" | "timestamp";
 
+const ZONELESS_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
 const DICTIONARY_OPS: FilterOp[] = ["eq", "neq", "is_null", "is_not_null"];
 const NULL_OPS: FilterOp[] = ["is_null", "is_not_null"];
 
@@ -141,7 +143,10 @@ function readValue(
         return { value: number };
     }
     if (kind === "timestamp" || kind === "date") {
-        const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+        // A date-time with no zone counts as UTC, like the builder input.
+        const zoned =
+            typeof value === "string" && ZONELESS_DATE_TIME.test(value) ? `${value}Z` : value;
+        const time = typeof zoned === "string" ? Date.parse(zoned) : Number.NaN;
         if (Number.isNaN(time)) {
             if (kind === "date") {
                 return {
@@ -156,7 +161,8 @@ function readValue(
         if (kind === "date") {
             return { value: iso.slice(0, 10) };
         }
-        return { value: iso };
+        // Seconds precision, as the builder writes it. Keep milliseconds only when set.
+        return { value: iso.replace(/\.000Z$/, "Z") };
     }
     return { value: String(value) };
 }
@@ -317,6 +323,9 @@ export function withBox(draft: QueryDraft, box: Box, pair: CoordinatePair | null
     }
     if (west < -180 || west > 180 || east < -180 || east > 180) {
         return fail(`West ${west} and east ${east} must lie within -180 to 180.`);
+    }
+    if (west === east) {
+        return fail(`West ${west} and east ${east} must differ.`);
     }
     // A box over the antimeridian gets an east value above 180.
     const wrappedEast = west > east ? east + 360 : east;
