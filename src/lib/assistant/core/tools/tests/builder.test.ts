@@ -38,8 +38,11 @@ const PERMISSIONS: AssistantPermissions = {
     statistics: false,
     rows: false,
     sql: false,
-    ownLanguage: false
+    ownLanguage: false,
+    count: false
 };
+
+const COUNT_ON: AssistantPermissions = { ...PERMISSIONS, count: true };
 
 function emptyDraft(): QueryDraft {
     return { tableName: "", selectedFields: [], outputFormat: "arrow" };
@@ -104,8 +107,8 @@ function makeBuilder(
 }
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}) {
-    const tools = builderTools(host, builder, new MetadataCache(host));
-    const ctx: ToolContext = { permissions: PERMISSIONS, signal: new AbortController().signal };
+    const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
+    const ctx: ToolContext = { permissions: COUNT_ON, signal: new AbortController().signal };
     const outcome = await runToolCall(
         tools,
         { id: "c", name, arguments: JSON.stringify(args) },
@@ -443,7 +446,7 @@ describe("builder tools", () => {
 
     it("marks only the get tools as read-only", () => {
         const { builder } = makeBuilder(makeBlock());
-        const tools = builderTools(host, builder, new MetadataCache(host));
+        const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
         expect(tools.filter((tool) => tool.readOnly).map((tool) => tool.name)).toEqual([
             "get_query",
             "get_query_sql",
@@ -451,9 +454,17 @@ describe("builder tools", () => {
         ]);
     });
 
-    it("offers count_rows on the workbench with the default permissions", () => {
+    it("offers count_rows only with the permission", () => {
         const cache = new MetadataCache(host);
-        const tool = toolsForPage(host, makeBuilder(makeBlock()).builder, cache).find(
+        const names = (page: PageId, permissions: AssistantPermissions) =>
+            toolsForPage(host, makeBuilder(makeBlock(), page).builder, cache, permissions).map(
+                (tool) => tool.name
+            );
+        expect(names("workbench", PERMISSIONS)).not.toContain("count_rows");
+        expect(names("map", COUNT_ON)).not.toContain("count_rows");
+        const withCount = names("workbench", COUNT_ON);
+        expect(withCount.indexOf("count_rows")).toBe(withCount.indexOf("get_query_sql") + 1);
+        const tool = toolsForPage(host, makeBuilder(makeBlock()).builder, cache, COUNT_ON).find(
             (entry) => entry.name === "count_rows"
         );
         expect(tool?.description).toBe(
@@ -496,6 +507,22 @@ describe("builder tools", () => {
         }
     });
 
+    it("refuses a count when the permission goes off", async () => {
+        const { builder, counts } = makeBuilder(makeBlock({ compiled: COMPILED }));
+        // The toolkit holds count_rows, but the run reads the permissions of now.
+        const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
+        const outcome = await runToolCall(
+            tools,
+            { id: "c", name: "count_rows", arguments: "{}" },
+            { permissions: PERMISSIONS, signal: new AbortController().signal }
+        );
+        expect(outcome.ok).toBe(false);
+        expect(JSON.parse(outcome.content).error).toBe(
+            "Counting rows is off in the assistant settings."
+        );
+        expect(counts).toEqual([]);
+    });
+
     it("passes the server message through", async () => {
         const failing: CountRows = async () => {
             throw new ToolError("Table ctd does not exist.");
@@ -517,8 +544,18 @@ describe("builder tools", () => {
 
     it("offers builder tools only on the workbench", () => {
         const cache = new MetadataCache(host);
-        const onBench = toolsForPage(host, makeBuilder(makeBlock(), "workbench").builder, cache);
-        const onMap = toolsForPage(host, makeBuilder(makeBlock(), "map").builder, cache);
+        const onBench = toolsForPage(
+            host,
+            makeBuilder(makeBlock(), "workbench").builder,
+            cache,
+            PERMISSIONS
+        );
+        const onMap = toolsForPage(
+            host,
+            makeBuilder(makeBlock(), "map").builder,
+            cache,
+            PERMISSIONS
+        );
         expect(onBench.map((tool) => tool.name)).toEqual([
             "list_tables",
             "describe_table",
@@ -526,7 +563,6 @@ describe("builder tools", () => {
             "list_datasets",
             "get_query",
             "get_query_sql",
-            "count_rows",
             "set_table",
             "set_columns",
             "set_column_filters",
@@ -543,7 +579,12 @@ describe("builder tools", () => {
 
     it("tells the model that filters on one column are AND-joined", () => {
         const cache = new MetadataCache(host);
-        const tools = builderTools(host, makeBuilder(makeBlock(), "workbench").builder, cache);
+        const tools = builderTools(
+            host,
+            makeBuilder(makeBlock(), "workbench").builder,
+            cache,
+            PERMISSIONS
+        );
         const tool = tools.find((entry) => entry.name === "set_column_filters");
         expect(tool?.description).toContain("Several filters on one column are AND-joined.");
         expect(tool?.description).toContain("Use one filter per column. Use between for a range.");

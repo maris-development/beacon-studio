@@ -37,10 +37,17 @@ describe("normalizeConfig", () => {
         expect(normalizeConfig({ preset: "nope" }).preset).toBe(DEFAULT_CONFIG.preset);
     });
 
-    it("drops a stored count permission", () => {
-        const result = normalizeConfig({ permissions: { count: true } });
-        expect(result.permissions).toEqual(DEFAULT_PERMISSIONS);
-        expect(result.permissions).not.toHaveProperty("count");
+    it("keeps count off by default", () => {
+        expect(DEFAULT_PERMISSIONS.count).toBe(false);
+        expect(normalizeConfig({}).permissions.count).toBe(false);
+        expect(normalizeConfig({ permissions: { count: "yes" } }).permissions.count).toBe(false);
+    });
+
+    it("reads a stored count permission", () => {
+        expect(normalizeConfig({ permissions: { count: true } }).permissions).toEqual({
+            ...DEFAULT_PERMISSIONS,
+            count: true
+        });
     });
 });
 

@@ -18,7 +18,8 @@ export const DEFAULT_PERMISSIONS: AssistantPermissions = {
     statistics: false,
     rows: false,
     sql: false,
-    ownLanguage: false
+    ownLanguage: false,
+    count: false
 };
 
 export interface AssistantConfig {

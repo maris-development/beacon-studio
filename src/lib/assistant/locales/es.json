@@ -105,6 +105,10 @@
                 "label": "Permitir que el modelo escriba SQL en un bloque SQL",
                 "info": "Desactivado: el modelo no tiene herramienta para fijar SQL."
             },
+            "count": {
+                "label": "Permitir que el modelo cuente filas",
+                "info": "El modelo puede contar las filas de la consulta activa. Studio envía una consulta de recuento al nodo del bloque. El modelo recibe solo el número."
+            },
             "ownLanguage": {
                 "label": "Responder en mi idioma ({language})",
                 "info": "Desactivado: el modelo responde en inglés.",
