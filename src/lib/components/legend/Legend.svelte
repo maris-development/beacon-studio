@@ -16,7 +16,7 @@
     import { getColorTable, loadColormaps, paletteIndex, samplePalette } from "@/colors/palettes";
     import { COLOR_SCALE_BLIPS } from "./legend-defaults";
     import { onMount } from "svelte";
-    import { t } from "@/i18n";
+    import { formatDate, t } from "@/i18n";
 
     let {
         colorScaleMin = $bindable(null),
@@ -25,7 +25,9 @@
         autoColorScaleMax,
         palette = $bindable(""),
         paletteReverse = $bindable(false),
-        categories = null
+        categories = null,
+        categoryOverflow = null,
+        temporal = false
     }: {
         /** Null shows the field empty ("auto") and paints with the matching auto bound. */
         colorScaleMin?: number | null;
@@ -37,6 +39,10 @@
         paletteReverse?: boolean;
         /** The A to Z values of a non-numeric column. Null for a numeric column. */
         categories?: string[] | null;
+        /** The value limit that a text column passed. The map then paints one colour. */
+        categoryOverflow?: number | null;
+        /** True for a date or time column. The strip then shows its values as dates. */
+        temporal?: boolean;
     } = $props();
 
     /** An empty field means "auto", which falls back to the column's actual range. */
@@ -69,7 +75,7 @@
     const strip = $derived.by(() => {
         void palettesLoaded;
 
-        if (categories) return categoryStrip(categories);
+        if (categories?.length) return categoryStrip(categories);
 
         const min = colorScaleMin ?? autoColorScaleMin;
         const max = colorScaleMax ?? autoColorScaleMax;
@@ -80,9 +86,16 @@
 
         return colors.map((color, index) => ({
             color,
-            value: Math.round((min + index * step) * 100) / 100
+            value: stripLabel(min + index * step)
         }));
     });
+
+    /** The hover text of a block on the value scale. */
+    function stripLabel(value: number): string {
+        if (temporal)
+            return $formatDate(new Date(value), { dateStyle: "short", timeStyle: "medium" });
+        return String(Math.round(value * 100) / 100);
+    }
 
     /**
      * One block per value, at most {@link COLOR_SCALE_BLIPS}. Each block takes the
@@ -124,7 +137,9 @@
         <Label for="legendReverse">{$t("palette.reverse")}</Label>
     </div>
 
-    {#if categories}
+    {#if categoryOverflow !== null}
+        <p class="categories">{$t("legend.tooManyValues", { count: categoryOverflow })}</p>
+    {:else if categories?.length}
         <p class="categories">{$t("legend.categoryCount", { count: categories.length })}</p>
     {:else}
         <div class="range">
@@ -158,19 +173,21 @@
         </div>
     {/if}
 
-    <div class="colors" style="--blips: {strip.length};">
-        <div class="colors-fill" aria-hidden="true">
-            {#each strip as block, index (index)}
-                <span class="color-fill" style="background-color: {block.color};"></span>
-            {/each}
-        </div>
+    {#if categoryOverflow === null}
+        <div class="colors" style="--blips: {strip.length};">
+            <div class="colors-fill" aria-hidden="true">
+                {#each strip as block, index (index)}
+                    <span class="color-fill" style="background-color: {block.color};"></span>
+                {/each}
+            </div>
 
-        <div class="colors-hover">
-            {#each strip as block, index (index)}
-                <span class="color-hit" data-value={block.value}></span>
-            {/each}
+            <div class="colors-hover">
+                {#each strip as block, index (index)}
+                    <span class="color-hit" data-value={block.value}></span>
+                {/each}
+            </div>
         </div>
-    </div>
+    {/if}
 </div>
 
 <style lang="scss">

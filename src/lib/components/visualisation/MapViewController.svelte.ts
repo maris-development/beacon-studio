@@ -41,6 +41,7 @@ import type { Rendered } from "@/util-types";
 import MapPopupContent from "@/components/MapPopupContent.svelte";
 import {
     DEFAULT_PALETTE_ID,
+    DEFAULT_SOLID_PALETTE_ID,
     getColormap,
     getRgbTable,
     loadColormaps,
@@ -148,10 +149,19 @@ export class MapViewController {
     private rgbTable: Uint8Array = getRgbTable(DEFAULT_PALETTE_ID);
 
     /**
-     * The unique lowercase values of a non-numeric column, sorted A to Z. Null for
-     * a numeric column. A value takes the palette position of its place in this list.
+     * The unique values of a text column, sorted A to Z. Null for a column on the
+     * value scale. A value takes the palette position of its place in this list.
      */
     categoryValues: string[] | null = $state.raw(null);
+
+    /** The limit on {@link categoryValues} that the selected column passed. Null while it fits. */
+    categoryOverflow: number | null = $state(null);
+
+    /** True when the selected column holds dates or times. The legend then shows dates. */
+    colorScaleTemporal = $state(false);
+
+    /** The one colour of a column above the value limit. {@link redrawColors} rebuilds it after the colormaps load. */
+    private overflowColor: Uint8Array = getRgbTable(DEFAULT_SOLID_PALETTE_ID);
 
     /**
      * The place of each value in {@link categoryValues}. `getFillColor` runs once
@@ -202,26 +212,15 @@ export class MapViewController {
     });
 
     /**
-     * `availableColumnNames` minus latitude, longitude, and any timestamp
-     * column. None of the three are meaningful to colour points by, so they
-     * are hidden from the picker. The query still selects them for the lat/lon
-     * plotting above; only the picker's list is filtered.
+     * `availableColumnNames` minus latitude and longitude. A colour by position
+     * tells nothing, so the picker hides them. The query still selects them for
+     * the plot.
      */
     readonly dataColumnOptions = $derived.by(() => {
         if (!this.entry) return [];
 
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity
-        const timeColumnNames = new Set(
-            plottableColumns(this.entry.table)
-                .filter((column) => column.kind === "timestamp")
-                .map((column) => column.name)
-        );
-
         return this.availableColumnNames.filter(
-            (name) =>
-                name !== this.latitudeColumnName &&
-                name !== this.longitudeColumnName &&
-                !timeColumnNames.has(name)
+            (name) => name !== this.latitudeColumnName && name !== this.longitudeColumnName
         );
     });
 
@@ -598,8 +597,8 @@ export class MapViewController {
         }
 
         // No valid selection: pick the first numeric column, so the legend has a
-        // range to show at once. A text column stays in the list, but is not a
-        // good default because it cannot colour a point.
+        // range to show at once. A text column can colour a point too, but only
+        // by its A to Z place.
         this.renderedColumn = undefined;
         this.selectedDataColumnName = this.firstNumericColumnName ?? this.dataColumnOptions[0];
 
@@ -657,7 +656,8 @@ export class MapViewController {
         const datasetKey = this.entry?.key ?? null;
         if (columnChanged || datasetKey !== this.renderedDatasetKey) {
             this.renderedDatasetKey = datasetKey;
-            await this.refreshAutoColorScale();
+            // A newer call replaced this one, and builds the layer itself.
+            if (!(await this.refreshAutoColorScale(columnChanged))) return;
         }
 
         this.isLoading = true;
@@ -685,44 +685,71 @@ export class MapViewController {
     }
 
     /**
-     * Recompute {@link autoColorScaleMin} / {@link autoColorScaleMax} from the
-     * selected column's actual range. Called once per column change; a value the
-     * user typed does not need this, since {@link effectiveColorScaleMin} only
-     * falls back to it while the field is empty.
+     * Recompute the colour scale of the selected column: the A to Z values of a
+     * text column, or {@link autoColorScaleMin} / {@link autoColorScaleMax} of a
+     * column on the value scale. Runs on a column change and on a new result.
+     * A value the user typed does not need this, since {@link effectiveColorScaleMin}
+     * only falls back to it while the field is empty.
+     *
+     * Returns false when a newer column or result replaced this one during the work.
      */
-    private async refreshAutoColorScale(): Promise<void> {
+    private async refreshAutoColorScale(columnChanged: boolean): Promise<boolean> {
         const entry = this.entry;
         const column = this.selectedDataColumnName;
-        if (!entry || !column) return;
+        if (!entry || !column) return false;
 
-        const isNumeric = plottableColumns(entry.table).some(
-            (candidate) => candidate.name === column && candidate.kind === "number"
-        );
+        const kind = valueScaleKind(entry.table, column);
 
-        if (!isNumeric) {
-            const values = await queryStore.textValues(entry, column);
-            // A newer column or result replaced this one during the await.
-            if (entry !== this.entry || column !== this.selectedDataColumnName) return;
+        if (!kind) {
+            const max = getSettings().mapMaxColorValues;
+            const { values, truncated } = await queryStore.textValues(entry, column, max);
+            if (entry !== this.entry || column !== this.selectedDataColumnName) return false;
+
+            this.colorScaleTemporal = false;
+            this.categoryVersion++;
+
+            if (truncated) {
+                this.categoryRank = null;
+                this.categoryValues = null;
+                this.categoryOverflow = max;
+                if (columnChanged) {
+                    addToast({
+                        type: "info",
+                        key: "map.toast.tooManyValues",
+                        values: { count: max }
+                    });
+                }
+                return true;
+            }
 
             // eslint-disable-next-line svelte/prefer-svelte-reactivity
-            this.categoryRank = new Map(values.map((value, index) => [value, index]));
-            this.categoryVersion++;
+            this.categoryRank = new Map(values.map((value, index) => [value.toLowerCase(), index]));
             this.categoryValues = values;
-            return;
+            this.categoryOverflow = null;
+            return true;
         }
+
+        const minMax = await queryStore.minMax(entry, column);
+        if (entry !== this.entry || column !== this.selectedDataColumnName) return false;
 
         this.categoryRank = null;
         this.categoryVersion++;
         this.categoryValues = null;
-
-        const minMax = await queryStore.minMax(entry, column);
-        if (entry !== this.entry || column !== this.selectedDataColumnName) return;
+        this.categoryOverflow = null;
+        this.colorScaleTemporal = kind === "timestamp";
 
         // Round the range for the legend inputs. A float column gives values like
         // 27.856000900268555, which fills the field and tells the user nothing.
-        // Six digits keep every range this app shows apart.
-        this.autoColorScaleMin = roundForDisplay(minMax.min);
-        this.autoColorScaleMax = roundForDisplay(minMax.max);
+        // Six digits keep every range this app shows apart. Epoch milliseconds
+        // need all their digits, else a range of hours becomes one value.
+        if (this.colorScaleTemporal) {
+            this.autoColorScaleMin = Number.isFinite(minMax.min) ? minMax.min : 0;
+            this.autoColorScaleMax = Number.isFinite(minMax.max) ? minMax.max : 0;
+        } else {
+            this.autoColorScaleMin = roundForDisplay(minMax.min);
+            this.autoColorScaleMax = roundForDisplay(minMax.max);
+        }
+        return true;
     }
 
     private createLayer() {
@@ -750,7 +777,8 @@ export class MapViewController {
                     this.effectiveColorScaleMin,
                     this.effectiveColorScaleMax,
                     this.selectedDataColumnName,
-                    this.categoryVersion
+                    this.categoryVersion,
+                    this.categoryOverflow
                 ]
             }
         });
@@ -764,6 +792,7 @@ export class MapViewController {
      */
     redrawColors(): void {
         this.rgbTable = getRgbTable(this.palette);
+        this.overflowColor = getRgbTable(DEFAULT_SOLID_PALETTE_ID);
 
         if (!this.layer) return;
         this.layer.setNeedsRedraw();
@@ -788,7 +817,12 @@ export class MapViewController {
             return [this.rgbTable[0], this.rgbTable[1], this.rgbTable[2], 192];
         }
 
-        // A non-numeric value takes the palette position of its A to Z place. Case does not count.
+        // A text column above the value limit gets one colour.
+        if (this.categoryOverflow !== null) {
+            return [this.overflowColor[0], this.overflowColor[1], this.overflowColor[2], 192];
+        }
+
+        // A text value takes the palette position of its A to Z place. Case does not count.
         if (this.categoryRank) {
             const rank = this.categoryRank.get(String(value).toLowerCase());
             if (rank === undefined) return [0, 0, 0, 0];
@@ -803,11 +837,12 @@ export class MapViewController {
             ];
         }
 
-        if (typeof value !== "number") return [0, 0, 0, 0];
+        const scaled = scaleValue(value);
+        if (scaled === null) return [0, 0, 0, 0];
 
         const offset =
             paletteIndex(
-                value,
+                scaled,
                 this.effectiveColorScaleMin,
                 this.effectiveColorScaleMax,
                 this.paletteReverse
@@ -848,4 +883,30 @@ export class MapViewController {
         unmount(this.popupContent.handle);
         this.popupContent = null;
     };
+}
+
+/**
+ * How a column reads on the value scale: "number", "timestamp", or null for a
+ * text column. A date or time column takes the value scale, because a result
+ * can hold one unique time per row.
+ */
+function valueScaleKind(table: ApacheArrow.Table, column: string): "number" | "timestamp" | null {
+    const plotColumn = plottableColumns(table).find((candidate) => candidate.name === column);
+    if (plotColumn) return plotColumn.kind;
+
+    switch (table.schema.fields.find((field) => field.name === column)?.type.typeId) {
+        case ApacheArrow.Type.Time:
+        case ApacheArrow.Type.Duration:
+            return "number";
+        default:
+            return null;
+    }
+}
+
+/** A cell as a number for the value scale. A 64-bit time arrives as a bigint. */
+function scaleValue(value: unknown): number | null {
+    if (typeof value === "number") return value;
+    if (typeof value === "bigint") return Number(value);
+    if (value instanceof Date) return value.getTime();
+    return null;
 }

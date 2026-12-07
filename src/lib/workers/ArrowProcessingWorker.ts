@@ -138,12 +138,12 @@ type GetColumnMinMaxResponse = {
 type GetColumnTextValuesRequest = {
     id: number;
     action: "getColumnTextValues";
-    payload: { key: string; columnName: string };
+    payload: { key: string; columnName: string; max: number };
 };
 type GetColumnTextValuesResponse = {
     id: number;
     action: "getColumnTextValues";
-    result: string[];
+    result: { values: string[]; truncated: boolean };
 };
 
 // -- error ------------------------------------------------------------------
@@ -232,7 +232,8 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
                     action,
                     result: ApacheArrowUtils.getColumnTextValues(
                         getTable(payload.key),
-                        payload.columnName
+                        payload.columnName,
+                        payload.max
                     )
                 } satisfies GetColumnTextValuesResponse);
                 break;

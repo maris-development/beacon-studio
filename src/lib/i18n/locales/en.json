@@ -108,6 +108,7 @@
             "hours": "hours",
             "decimals": "decimals",
             "km": "km",
+            "values": "values",
             "rows": "rows",
             "seconds": "seconds"
         },
@@ -171,6 +172,10 @@
             "crossSectionWidthKm": {
                 "label": "Cross section width",
                 "description": "The width of a new cross section band."
+            },
+            "mapMaxColorValues": {
+                "label": "Map colour values",
+                "description": "The most distinct text values that get their own colour on the map. Above this, all points get one colour."
             },
             "sampleAfterRows": {
                 "label": "Plot sample threshold",
@@ -581,7 +586,8 @@
         "toast": {
             "groupFailed": "Failed to group dataset by lat/lon:",
             "pickDataColumn": "Make sure to select the data column you want to display in the map viewer. By default, the first (numerical) data column is displayed.",
-            "noDataColumn": "This query has no data column to display on the map."
+            "noDataColumn": "This query has no data column to display on the map.",
+            "tooManyValues": "This column has more than {count, number} values. All points get one colour."
         },
         "control": {
             "toggleAttribution": "Toggle attribution",
@@ -973,7 +979,8 @@
         "maximum": "Maximum",
         "minimumTitle": "The value at the left of the scale",
         "maximumTitle": "The value at the right of the scale",
-        "categoryCount": "{count, plural, one {# value} other {# values}}, sorted A to Z"
+        "categoryCount": "{count, plural, one {# value} other {# values}}, sorted A to Z",
+        "tooManyValues": "More than {count, number} values: all points have one colour."
     },
     "geo": {
         "area": {

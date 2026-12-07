@@ -158,12 +158,13 @@ export class ArrowProcessingWorkerManager {
     async getColumnTextValues(
         key: string,
         table: ApacheArrow.Table,
-        column: string
-    ): Promise<string[]> {
+        column: string,
+        max: number
+    ): Promise<{ values: string[]; truncated: boolean }> {
         await this.ensureLoaded(key, table);
         return this.sendTask({
             action: "getColumnTextValues",
-            payload: { key, columnName: column }
+            payload: { key, columnName: column, max }
         });
     }
 

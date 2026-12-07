@@ -72,6 +72,8 @@ export interface BeaconStudioSettings {
     mapGroupByDecimals: number;
     /** The width of a new cross section, in kilometres. */
     crossSectionWidthKm: number;
+    /** The most text values that get their own colour on the map. Above it, all points get one colour. */
+    mapMaxColorValues: number;
 
     // -- plot -----------------------------------------------------------------
 
@@ -114,6 +116,7 @@ export const DEFAULT_SETTINGS: BeaconStudioSettings = {
     mapStyleUrlDark: "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json",
     mapGroupByDecimals: 3,
     crossSectionWidthKm: 5,
+    mapMaxColorValues: 100,
 
     sampleAfterRows: 500_000,
 
@@ -308,6 +311,15 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
         max: 500,
         step: 0.1,
         unit: "settings.unit.km"
+    },
+    {
+        key: "mapMaxColorValues",
+        group: "map",
+        type: "number",
+        min: 2,
+        max: 10_000,
+        step: 1,
+        unit: "settings.unit.values"
     },
     {
         key: "sampleAfterRows",

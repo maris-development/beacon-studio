@@ -310,6 +310,8 @@
                                 bind:palette={map.palette}
                                 bind:paletteReverse={map.paletteReverse}
                                 categories={map.categoryValues}
+                                categoryOverflow={map.categoryOverflow}
+                                temporal={map.colorScaleTemporal}
                             />
                         </div>
                     </div>
