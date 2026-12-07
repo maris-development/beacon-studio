@@ -105,10 +105,6 @@
                 "label": "Lascia che il modello scriva SQL in un blocco SQL",
                 "info": "Disattivato: il modello non ha uno strumento per impostare SQL."
             },
-            "count": {
-                "label": "Lascia che il modello conti le righe",
-                "info": "Il modello può contare le righe della query attiva. Studio invia una query di conteggio al nodo del blocco. Il modello riceve solo il numero."
-            },
             "ownLanguage": {
                 "label": "Rispondi nella mia lingua ({language})",
                 "info": "Disattivato: il modello risponde in inglese.",

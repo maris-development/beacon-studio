@@ -13,8 +13,7 @@ const ctx: ToolContext = {
         statistics: false,
         rows: false,
         sql: false,
-        ownLanguage: false,
-        count: false
+        ownLanguage: false
     },
     signal: new AbortController().signal
 };

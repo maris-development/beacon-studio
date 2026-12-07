@@ -25,7 +25,6 @@ export interface AssistantPermissions {
     rows: boolean;
     sql: boolean;
     ownLanguage: boolean;
-    count: boolean;
 }
 
 export interface ToolOutcome {

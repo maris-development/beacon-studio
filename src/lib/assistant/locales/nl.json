@@ -105,10 +105,6 @@
                 "label": "Laat het model SQL schrijven in een SQL-blok",
                 "info": "Uit: het model heeft geen tool om SQL in te stellen."
             },
-            "count": {
-                "label": "Laat het model rijen tellen",
-                "info": "Het model kan de rijen van de actieve query tellen. Studio stuurt één telquery naar de node van het blok. Het model krijgt alleen het getal."
-            },
             "ownLanguage": {
                 "label": "Antwoord in mijn taal ({language})",
                 "info": "Uit: het model antwoordt in het Engels.",

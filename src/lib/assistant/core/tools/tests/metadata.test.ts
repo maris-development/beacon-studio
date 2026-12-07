@@ -67,8 +67,7 @@ const ALL_ON: AssistantPermissions = {
     statistics: false,
     rows: false,
     sql: false,
-    ownLanguage: false,
-    count: false
+    ownLanguage: false
 };
 
 async function run(host: StudioHost, name: string, args: unknown, permissions = ALL_ON) {

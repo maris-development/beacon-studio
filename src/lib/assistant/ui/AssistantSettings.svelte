@@ -28,7 +28,6 @@
         "statistics",
         "rows",
         "sql",
-        "count",
         "ownLanguage"
     ];
 

@@ -105,10 +105,6 @@
                 "label": "Let the model write SQL in a SQL block",
                 "info": "Off: the model has no tool to set SQL."
             },
-            "count": {
-                "label": "Let the model count rows",
-                "info": "The model can count the rows of the active query. Studio sends one count query to the node of the block. The model gets only the number."
-            },
             "ownLanguage": {
                 "label": "Answer in my language ({language})",
                 "info": "Off: the model answers in English.",

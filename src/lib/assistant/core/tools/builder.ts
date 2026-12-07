@@ -17,7 +17,6 @@ import type { BuilderBlock, BuilderHost, HostNode, StudioHost } from "../host-ap
 import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../registry";
 import type { ColumnInfo } from "../table-schema";
-import type { AssistantPermissions } from "../types";
 import type { JsonSchema } from "../validate";
 import { metadataTools, resolveTable } from "./metadata";
 
@@ -193,8 +192,7 @@ function readText(value: unknown): string | null {
 export function builderTools(
     host: StudioHost,
     builder: BuilderHost,
-    cache: MetadataCache,
-    permissions: AssistantPermissions
+    cache: MetadataCache
 ): ToolEntry[] {
     // The block that the tool read is old after a write, so read the compiled query again.
     const describeWritten = (
@@ -246,10 +244,6 @@ export function builderTools(
         parameters: strictObject({}),
         readOnly: true,
         async run(_args, ctx) {
-            // The user can turn the permission off during a turn.
-            if (!ctx.permissions.count) {
-                throw new ToolError("Counting rows is off in the assistant settings.");
-            }
             requireWorkbench(builder);
             const block = builder.block();
             if (block?.mode === "sql") {
@@ -388,23 +382,27 @@ export function builderTools(
         }
     };
 
-    const reads = [getQuery, getQuerySql];
-    if (permissions.count) {
-        reads.push(countRows);
-    }
-    return [...reads, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
+    return [
+        getQuery,
+        getQuerySql,
+        countRows,
+        setTable,
+        setColumns,
+        setColumnFilters,
+        setTimeRange,
+        setArea
+    ];
 }
 
 /** The tools of one turn: metadata always, builder tools only on the workbench. */
 export function toolsForPage(
     host: StudioHost,
     builder: BuilderHost,
-    cache: MetadataCache,
-    permissions: AssistantPermissions
+    cache: MetadataCache
 ): ToolEntry[] {
     const tools = metadataTools(host, cache);
     if (builder.page() !== "workbench") {
         return tools;
     }
-    return [...tools, ...builderTools(host, builder, cache, permissions)];
+    return [...tools, ...builderTools(host, builder, cache)];
 }
