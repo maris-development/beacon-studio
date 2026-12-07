@@ -102,6 +102,10 @@ describe("runLoop", () => {
         expect(f.modelCalls[1]).toEqual([...START, ...result.added.slice(0, 3)]);
     });
 
+    it("allows 16 model calls and 32 tool calls", () => {
+        expect(LOOP_LIMITS).toEqual({ modelCalls: 16, toolCalls: 32, sameToolErrors: 3 });
+    });
+
     it("stops at the model call limit", async () => {
         const f = fake((index) => reply("", [call(`c${index}`)]));
         const result = await runLoop(START, f.deps, { ...LOOP_LIMITS, modelCalls: 3 });

@@ -18,7 +18,7 @@ export interface LoopDeps {
     onEvent(event: LoopEvent): void;
 }
 
-export const LOOP_LIMITS = { modelCalls: 8, toolCalls: 16, sameToolErrors: 3 };
+export const LOOP_LIMITS = { modelCalls: 16, toolCalls: 32, sameToolErrors: 3 };
 
 const NOT_RUN = JSON.stringify({ error: "Not run: the step limit is reached." });
 

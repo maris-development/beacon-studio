@@ -27,8 +27,8 @@
             "arguments": "Arguments"
         },
         "notice": {
-            "modelLimit": "The assistant stopped after 8 model calls. The answer can be incomplete. Ask again to go on.",
-            "toolLimit": "The assistant stopped after 16 tool calls. The answer can be incomplete. Ask again to go on.",
+            "modelLimit": "The assistant stopped after {count} model calls. The answer can be incomplete. Ask again to go on.",
+            "toolLimit": "The assistant stopped after {count} tool calls. The answer can be incomplete. Ask again to go on.",
             "repeatedErrors": "The assistant stopped after three failed calls of one tool.",
             "toolCallInText": "This model wrote a tool call as text. It does not call tools reliably. Try another model."
         }

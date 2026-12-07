@@ -27,8 +27,8 @@
             "arguments": "Argumenten"
         },
         "notice": {
-            "modelLimit": "De assistent is gestopt na 8 modelaanroepen. Het antwoord kan onvolledig zijn. Vraag het opnieuw om door te gaan.",
-            "toolLimit": "De assistent is gestopt na 16 toolaanroepen. Het antwoord kan onvolledig zijn. Vraag het opnieuw om door te gaan.",
+            "modelLimit": "De assistent is gestopt na {count} modelaanroepen. Het antwoord kan onvolledig zijn. Vraag het opnieuw om door te gaan.",
+            "toolLimit": "De assistent is gestopt na {count} toolaanroepen. Het antwoord kan onvolledig zijn. Vraag het opnieuw om door te gaan.",
             "repeatedErrors": "De assistent is gestopt na drie mislukte aanroepen van één tool.",
             "toolCallInText": "Dit model schreef een toolaanroep als tekst. Het roept tools niet betrouwbaar aan. Probeer een ander model."
         }

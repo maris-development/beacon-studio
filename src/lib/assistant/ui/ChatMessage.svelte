@@ -33,7 +33,9 @@
         </div>
     {/if}
     {#if message.notice}
-        <p class="note" role="status">{$assistantT(`chat.notice.${message.notice}`)}</p>
+        <p class="note" role="status">
+            {$assistantT(`chat.notice.${message.notice}`, message.noticeValues ?? undefined)}
+        </p>
     {/if}
     {#if message.state === "stopped"}
         <p class="note">{$assistantT("chat.stopped")}</p>

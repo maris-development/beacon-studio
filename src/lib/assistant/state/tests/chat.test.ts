@@ -325,8 +325,23 @@ describe("AssistantChat with tools", () => {
         expect(last[2]).toEqual({ role: "assistant", content: "Looking." });
     });
 
+    it("names the limit in the notice", async () => {
+        const calls = Array.from({ length: 33 }, (_, i) => ({ ...CALL, id: `t${i}` }));
+        const toolChat = makeChat(queued([toolReply(...calls), done("x")]), fakeToolkit());
+        await toolChat.send("q");
+        expect(toolChat.messages[1].notice).toBe("toolLimit");
+        expect(toolChat.messages[1].noticeValues).toEqual({ count: 32 });
+        const modelChat = makeChat(
+            fakeProvider(async () => toolReply(CALL)),
+            fakeToolkit()
+        );
+        await modelChat.send("q");
+        expect(modelChat.messages[1].notice).toBe("modelLimit");
+        expect(modelChat.messages[1].noticeValues).toEqual({ count: 16 });
+    });
+
     it("sets the notice at the tool limit", async () => {
-        const calls = Array.from({ length: 17 }, (_, i) => ({ ...CALL, id: `t${i}` }));
+        const calls = Array.from({ length: 33 }, (_, i) => ({ ...CALL, id: `t${i}` }));
         const requests: ChatRequest[] = [];
         const chat = makeChat(
             queued([toolReply(...calls), done("Partial answer."), done("q2 answer")], requests),
@@ -335,12 +350,12 @@ describe("AssistantChat with tools", () => {
         await chat.send("q1");
         expect(chat.messages[1].notice).toBe("toolLimit");
         expect(chat.messages[1].state).toBe("done");
-        expect(chat.messages[1].tools).toHaveLength(16);
+        expect(chat.messages[1].tools).toHaveLength(32);
         expect(chat.messages[1].text).toBe("Partial answer.");
         expect(requests[1].tools).toBeUndefined();
         await chat.send("q2");
         const history = requests[2].messages;
-        expect(history.filter((m) => m.role === "tool")).toHaveLength(17);
+        expect(history.filter((m) => m.role === "tool")).toHaveLength(33);
         expect(history.filter((m) => m.role === "user").map((m) => m.content)).toEqual([
             "q1",
             "q2"

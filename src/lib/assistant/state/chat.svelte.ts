@@ -2,7 +2,7 @@ import { get } from "svelte/store";
 import { BRAND } from "@/brand";
 import { resolveLocale } from "@/i18n";
 import { getSettings } from "@/stores/settings";
-import { runLoop, type LoopEnd, type LoopEvent } from "../core/loop";
+import { LOOP_LIMITS, runLoop, type LoopEnd, type LoopEvent } from "../core/loop";
 import { MetadataCache } from "../core/metadata-cache";
 import { createProvider, type Provider } from "../core/provider";
 import { runToolCall, toolDefinitions } from "../core/registry";
@@ -40,6 +40,7 @@ export interface DisplayMessage {
     error: ChatError | null;
     tools: ToolRow[];
     notice: ChatNotice | null;
+    noticeValues: { count: number } | null;
 }
 
 export interface Toolkit {
@@ -173,6 +174,11 @@ export class AssistantChat {
                 reply.state = "done";
                 if (result.end !== "done") {
                     reply.notice = result.end;
+                    if (result.end === "modelLimit") {
+                        reply.noticeValues = { count: LOOP_LIMITS.modelCalls };
+                    } else if (result.end === "toolLimit") {
+                        reply.noticeValues = { count: LOOP_LIMITS.toolCalls };
+                    }
                 }
                 this.remember(generation, [userMessage, ...result.added]);
             }
@@ -307,7 +313,16 @@ export class AssistantChat {
 
     private make(role: DisplayMessage["role"], text: string, state: MessageState): DisplayMessage {
         this.counter += 1;
-        return { id: `m${this.counter}`, role, text, state, error: null, tools: [], notice: null };
+        return {
+            id: `m${this.counter}`,
+            role,
+            text,
+            state,
+            error: null,
+            tools: [],
+            notice: null,
+            noticeValues: null
+        };
     }
 }
 

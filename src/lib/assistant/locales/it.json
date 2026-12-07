@@ -27,8 +27,8 @@
             "arguments": "Argomenti"
         },
         "notice": {
-            "modelLimit": "L'assistente si è fermato dopo 8 chiamate al modello. La risposta può essere incompleta. Chiedi di nuovo per continuare.",
-            "toolLimit": "L'assistente si è fermato dopo 16 chiamate agli strumenti. La risposta può essere incompleta. Chiedi di nuovo per continuare.",
+            "modelLimit": "L'assistente si è fermato dopo {count} chiamate al modello. La risposta può essere incompleta. Chiedi di nuovo per continuare.",
+            "toolLimit": "L'assistente si è fermato dopo {count} chiamate agli strumenti. La risposta può essere incompleta. Chiedi di nuovo per continuare.",
             "repeatedErrors": "L'assistente si è fermato dopo tre chiamate non riuscite di uno strumento.",
             "toolCallInText": "Questo modello ha scritto una chiamata a uno strumento come testo. Non chiama gli strumenti in modo affidabile. Prova un altro modello."
         }
