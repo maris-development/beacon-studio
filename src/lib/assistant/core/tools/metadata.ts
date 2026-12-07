@@ -73,7 +73,7 @@ function nextOffset(offset: number, pageLength: number, total: number): number |
     return offset + pageLength;
 }
 
-function resolveTable(tables: string[], name: string): string {
+export function resolveTable(tables: string[], name: string): string {
     if (tables.includes(name)) {
         return name;
     }

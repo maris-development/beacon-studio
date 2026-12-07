@@ -1,3 +1,6 @@
+import type { CoordinatePair } from "@/geo/spatial-selection";
+import type { QueryDraft } from "@/query/draft";
+
 export interface HostNode {
     name: string;
     url: string;
@@ -18,4 +21,23 @@ export interface StudioHost {
         node: HostNode,
         options: { pattern: string | null; limit: number }
     ): Promise<DatasetRow[]>;
+}
+
+export type PageId = "workbench" | "map" | "table" | "chart";
+
+export interface BuilderBlock {
+    id: string;
+    name: string;
+    mode: "builder" | "sql";
+    draft: QueryDraft | null;
+    coordinateColumns: CoordinatePair | null;
+    node: HostNode | null;
+}
+
+/** What the builder tools need from the Data Explorer. Only `host/` implements it. */
+export interface BuilderHost {
+    page(): PageId | null;
+    block(): BuilderBlock | null;
+    builderBlock(): Promise<BuilderBlock>;
+    writeDraft(blockId: string, draft: QueryDraft, pair?: CoordinatePair | null): void;
 }
