@@ -1,3 +1,4 @@
+import { fnSignature } from "@/sql/completion";
 import type { HostNode, StudioHost } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../registry";
@@ -7,6 +8,7 @@ import type { JsonSchema } from "../validate";
 const TABLE_PAGE = 50;
 const COLUMN_PAGE = 60;
 const MATCH_PAGE = 50;
+const FUNCTION_PAGE = 50;
 const MAX_TYPES = 10;
 const MAX_DESCRIPTION = 200;
 const DEFAULT_DATASETS = 20;
@@ -282,5 +284,32 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
         }
     };
 
-    return [listTables, describeTable, searchColumns, listDatasets];
+    const listFunctions: ToolEntry = {
+        name: "list_functions",
+        description:
+            'List the SQL functions that the Beacon node allows, with their signatures. Use search to find a function, for example search "year" or "date". Use only these functions in SQL.',
+        parameters: strictObject({ search: NULLABLE_STRING, offset: NULLABLE_OFFSET }),
+        readOnly: true,
+        async run(args) {
+            const node = requireNode(host);
+            const words = searchWords(args.search);
+            const functions = await cache.functions(node);
+            const all = functions
+                .filter((fn) => matches(words, fn.name, fn.description ?? null))
+                .sort((a, b) => a.name.localeCompare(b.name));
+            const offset = offsetOf(args.offset);
+            const page = all.slice(offset, offset + FUNCTION_PAGE);
+            return {
+                node: node.name,
+                total: all.length,
+                offset,
+                next_offset: nextOffset(offset, page.length, all.length),
+                functions: page.map((fn) =>
+                    withDescription({ signature: fnSignature(fn) }, fn.description ?? null, true)
+                )
+            };
+        }
+    };
+
+    return [listTables, describeTable, searchColumns, listDatasets, listFunctions];
 }

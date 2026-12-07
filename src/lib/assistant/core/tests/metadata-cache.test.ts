@@ -13,7 +13,7 @@ function schemaOf(comment: string) {
 }
 
 function fakeHost() {
-    const counts = { tables: 0, schema: 0, active: 0, maxActive: 0 };
+    const counts = { tables: 0, functions: 0, schema: 0, active: 0, maxActive: 0 };
     const failing = new Set<string>();
     const host: StudioHost = {
         node: () => A,
@@ -36,12 +36,26 @@ function fakeHost() {
             }
             return schemaOf(table);
         },
-        datasets: async () => []
+        datasets: async () => [],
+        functions: async () => {
+            counts.functions += 1;
+            return [{ name: "abs" }];
+        }
     };
     return { host, counts, failing };
 }
 
 describe("MetadataCache", () => {
+    it("caches the function list per node", async () => {
+        const { host, counts } = fakeHost();
+        const cache = new MetadataCache(host);
+        await cache.functions(A);
+        expect(await cache.functions(A)).toEqual([{ name: "abs", params: [] }]);
+        expect(counts.functions).toBe(1);
+        await cache.functions(B);
+        expect(counts.functions).toBe(2);
+    });
+
     it("calls tables once per node", async () => {
         const { host, counts } = fakeHost();
         const cache = new MetadataCache(host);

@@ -48,7 +48,7 @@ export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions
     const setSql: ToolEntry = {
         name: "set_sql",
         description:
-            "Write one read-only SQL statement into a SQL block. Use SELECT, WITH or VALUES only. Quote names with double quotes. A builder block stays as it is: Studio makes a new SQL block. The user clicks Run.",
+            "Write one read-only SQL statement into a SQL block. Use SELECT, WITH or VALUES only. Quote names with double quotes. A builder block stays as it is: Studio makes a new SQL block. The user clicks Run. Use only functions that list_functions gives.",
         parameters: strictObject({ sql: { type: "string", minLength: 1 } }),
         readOnly: false,
         async run(args, ctx) {
@@ -74,7 +74,7 @@ export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions
                 written = builder.addSqlBlock(sql);
                 created = true;
             }
-            return {
+            const result: Record<string, unknown> = {
                 node: nodeName(written),
                 block: written.name,
                 mode: "sql",
@@ -82,6 +82,11 @@ export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions
                 created,
                 needs_filter: builder.requireFilter() && !hasRowFilter(sql)
             };
+            if (result.needs_filter) {
+                result.note =
+                    "Run is blocked: the user setting needs a WHERE or LIMIT. Add a LIMIT, or tell the user.";
+            }
+            return result;
         }
     };
 

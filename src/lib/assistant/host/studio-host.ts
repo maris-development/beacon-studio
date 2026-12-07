@@ -314,6 +314,9 @@ export const studioHost: StudioHost = {
     tableSchema(node, table) {
         return clientFor(node).tableSchema(table);
     },
+    functions(node) {
+        return clientFor(node).functions();
+    },
     async datasets(node, options) {
         const query: { pattern?: string; limit: number } = { limit: options.limit };
         if (options.pattern) {

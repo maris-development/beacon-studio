@@ -1,3 +1,4 @@
+import { parseFunctions, type FnMeta } from "@/sql/completion";
 import type { HostNode, StudioHost } from "./host-api";
 import { parseTableSchema, type TableSchemaInfo } from "./table-schema";
 
@@ -7,6 +8,7 @@ const SCHEMA_CONCURRENCY = 4;
 export class MetadataCache {
     private readonly host: StudioHost;
     private readonly tableLists = new Map<string, Promise<string[]>>();
+    private readonly functionLists = new Map<string, Promise<FnMeta[]>>();
     private readonly schemaCache = new Map<string, Promise<TableSchemaInfo>>();
 
     constructor(host: StudioHost) {
@@ -15,6 +17,12 @@ export class MetadataCache {
 
     tables(node: HostNode): Promise<string[]> {
         return this.cached(this.tableLists, node.url, () => this.host.tables(node));
+    }
+
+    functions(node: HostNode): Promise<FnMeta[]> {
+        return this.cached(this.functionLists, node.url, async () =>
+            parseFunctions(await this.host.functions(node))
+        );
     }
 
     schema(node: HostNode, table: string): Promise<TableSchemaInfo> {

@@ -18,6 +18,7 @@ export interface StudioHost {
     node(): HostNode | null;
     tables(node: HostNode): Promise<string[]>;
     tableSchema(node: HostNode, table: string): Promise<unknown>;
+    functions(node: HostNode): Promise<unknown>;
     datasets(
         node: HostNode,
         options: { pattern: string | null; limit: number }

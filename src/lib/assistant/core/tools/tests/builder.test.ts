@@ -30,7 +30,8 @@ const host: StudioHost = {
         })),
         metadata: {}
     }),
-    datasets: async () => []
+    datasets: async () => [],
+    functions: async () => []
 };
 
 const PERMISSIONS: AssistantPermissions = {
@@ -565,6 +566,7 @@ describe("builder tools", () => {
             "describe_table",
             "search_columns",
             "list_datasets",
+            "list_functions",
             "get_query",
             "get_query_sql",
             "set_table",
@@ -578,7 +580,8 @@ describe("builder tools", () => {
             "list_tables",
             "describe_table",
             "search_columns",
-            "list_datasets"
+            "list_datasets",
+            "list_functions"
         ]);
     });
 

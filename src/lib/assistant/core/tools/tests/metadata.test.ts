@@ -13,6 +13,7 @@ interface FakeOptions {
     comments?: Record<string, string>;
     columns?: Record<string, { name: string; comment?: string; type?: unknown }[]>;
     failing?: string[];
+    functions?: unknown;
 }
 
 function makeHost(options: FakeOptions) {
@@ -57,7 +58,8 @@ function makeHost(options: FakeOptions) {
             datasetCalls.push(query);
             const rows: DatasetRow[] = [{ path: "a/b.nc", format: "netcdf", size: 10 }];
             return rows;
-        }
+        },
+        functions: async () => options.functions ?? []
     };
     return { host, datasetCalls, schemaCalls };
 }
@@ -84,7 +86,56 @@ async function run(host: StudioHost, name: string, args: unknown, permissions = 
 
 const many = Array.from({ length: 120 }, (_, index) => `table_${String(index).padStart(3, "0")}`);
 
+const DATE_PART = {
+    name: "date_part",
+    description: "Returns a part of a date",
+    params: [
+        { name: "part", data_type: "Utf8" },
+        { name: "date", data_type: "Date32" }
+    ],
+    return_type: "Float64"
+};
+
 describe("metadata tools", () => {
+    it("lists the functions of the node", async () => {
+        const { host } = makeHost({ functions: [DATE_PART, { name: "abs" }].reverse() });
+        const result = await run(host, "list_functions", {});
+        expect(result.body).toEqual({
+            node: "IHM",
+            total: 2,
+            offset: 0,
+            next_offset: null,
+            functions: [
+                { signature: "abs()" },
+                {
+                    signature: "date_part(part: Utf8, date: Date32) → Float64",
+                    description: "Returns a part of a date"
+                }
+            ]
+        });
+        expect("description" in result.body.functions[0]).toBe(false);
+    });
+
+    it("finds a function by search", async () => {
+        const { host } = makeHost({ functions: [DATE_PART, { name: "abs" }] });
+        const result = await run(host, "list_functions", { search: "date" });
+        expect(result.body.total).toBe(1);
+        expect(result.body.functions[0].signature).toContain("date_part");
+    });
+
+    it("pages the function list", async () => {
+        const functions = Array.from({ length: 60 }, (_, index) => ({
+            name: `fn_${String(index).padStart(2, "0")}`
+        }));
+        const { host } = makeHost({ functions });
+        const first = await run(host, "list_functions", {});
+        expect(first.body.functions.length).toBe(50);
+        expect(first.body.next_offset).toBe(50);
+        const last = await run(host, "list_functions", { search: null, offset: 50 });
+        expect(last.body.functions.length).toBe(10);
+        expect(last.body.next_offset).toBeNull();
+    });
+
     it("pages list_tables by 50 with next_offset", async () => {
         const { host, schemaCalls } = makeHost({ tables: many });
         const first = await run(host, "list_tables", {});
@@ -343,7 +394,8 @@ describe("metadata tools", () => {
             ["list_tables", {}],
             ["describe_table", { table_name: "a" }],
             ["search_columns", { search: "x" }],
-            ["list_datasets", {}]
+            ["list_datasets", {}],
+            ["list_functions", {}]
         ];
         for (const [name, args] of calls) {
             const result = await run(host, name, args);

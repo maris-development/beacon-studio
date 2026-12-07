@@ -26,6 +26,9 @@ vi.mock("@/beacon-api/client", async (importOriginal) => {
     return {
         ...original,
         makeBeaconClient: (node: { url: string }) => ({
+            async functions() {
+                return [{ name: "abs", node: node.url }];
+            },
             async queryBatches(query: { sql: string }, signal: AbortSignal) {
                 fake.requests.push({ url: node.url, sql: query.sql });
                 if (fake.answer) {
@@ -355,6 +358,16 @@ describe("studioBuilder", () => {
 function live(): AbortSignal {
     return new AbortController().signal;
 }
+
+describe("studioHost.functions", () => {
+    it("reads the functions of the node", async () => {
+        for (const node of getNodes()) removeNode(node.id);
+        addStudioNode();
+        expect(await studioHost.functions({ name: "IHM", url: "https://ihm.test" })).toEqual([
+            { name: "abs", node: "https://ihm.test" }
+        ]);
+    });
+});
 
 describe("studioBuilder.countRows", () => {
     const requireFilters = getSettings().requireQueryFilters;

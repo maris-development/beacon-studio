@@ -197,6 +197,20 @@ describe("set_sql", () => {
         expect(limited.body.needs_filter).toBe(false);
     });
 
+    it("tells the model that Run is blocked", async () => {
+        const { builder } = makeBuilder(makeBlock(), "workbench", true);
+        const result = await run(builder, "set_sql", { sql: "SELECT * FROM t" });
+        expect(result.body.note).toBe(
+            "Run is blocked: the user setting needs a WHERE or LIMIT. Add a LIMIT, or tell the user."
+        );
+    });
+
+    it("adds no note when Run is free", async () => {
+        const { builder } = makeBuilder(makeBlock(), "workbench", true);
+        const result = await run(builder, "set_sql", { sql: "SELECT * FROM t LIMIT 10" });
+        expect("note" in result.body).toBe(false);
+    });
+
     it("gives the guard key and its values in the refusal", async () => {
         const { builder } = makeBuilder(makeBlock());
         const result = await run(builder, "set_sql", { sql: "SELECT 1 FROM t WHERE DROP" });
