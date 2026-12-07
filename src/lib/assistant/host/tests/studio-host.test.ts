@@ -10,6 +10,7 @@ import { setActivePage } from "@/stores/active-page.svelte";
 import { queryBlocks, setActiveBlockId } from "@/stores/query-blocks";
 import { snapshotNode } from "@/stores/stored-query";
 import { ToolError } from "../../core/registry";
+import { viewTools } from "../../core/tools/views";
 import { activePageId, studioBuilder, studioHost } from "../studio-host";
 
 const fake = vi.hoisted(() => {
@@ -129,6 +130,40 @@ describe("studioBuilder", () => {
         attach("map");
         expect(() => studioBuilder.writeSql(added.id, "SELECT 1")).toThrow(ToolError);
         expect(() => studioBuilder.addSqlBlock("SELECT 1")).toThrow(ToolError);
+    });
+
+    async function filledOnWorkbench() {
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+        studioBuilder.writeDraft(block.id, FILTERED);
+        for (const clear of clears.splice(0)) clear();
+        attach("map");
+        return block;
+    }
+
+    it("runReason reads the map page", async () => {
+        const block = await filledOnWorkbench();
+        expect(studioBuilder.runReason(block.id)).toBeNull();
+    });
+
+    it("show_view runs on the map page", async () => {
+        await filledOnWorkbench();
+        navigation.goto.mockClear();
+        const tool = viewTools(studioBuilder)[0];
+        const requests: unknown[] = [];
+        const ctx = {
+            permissions: {} as never,
+            signal: new AbortController().signal,
+            approve: async (request: unknown) => {
+                requests.push(request);
+                return true;
+            }
+        };
+        const result = await tool.run({ view: "table" }, ctx);
+        expect(requests).toHaveLength(1);
+        expect(navigation.goto).toHaveBeenCalledWith("/visualisations/table-explorer");
+        expect(result).toMatchObject({ view: "table", opened: true });
     });
 
     it("openView navigates to the view", async () => {

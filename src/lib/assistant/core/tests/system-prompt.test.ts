@@ -72,7 +72,7 @@ describe("systemPrompt", () => {
         for (const page of [null, "map"] as const) {
             const text = systemPrompt({ appName: "X", answerLanguage: null, node: NODE, page });
             expect(text).toContain(
-                "To change a query, ask the user to open the Data Explorer. You cannot run queries."
+                "To change a query, ask the user to open the Data Explorer. You cannot run a query yourself."
             );
             expect(text).not.toContain("Call get_query first.");
             expect(text).not.toContain("You cannot run queries or change the query builder yet.");

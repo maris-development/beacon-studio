@@ -7,7 +7,7 @@ export function systemPrompt(options: {
     page: PageId | null;
 }): string {
     let builderLine =
-        "To change a query, ask the user to open the Data Explorer. You cannot run queries.";
+        "To change a query, ask the user to open the Data Explorer. You cannot run a query yourself.";
     if (options.page === "workbench") {
         builderLine =
             "You can fill the query builder with the builder tools. Call get_query first. You cannot run a query: tell the user to click Run.";

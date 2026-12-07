@@ -338,7 +338,11 @@ export const studioBuilder: BuilderHost = {
         return getSettings().requireQueryFilters;
     },
     runReason(blockId) {
-        const workspace = requireWorkspace();
+        // A read, so every page with a workspace may call it.
+        const workspace = pageWorkspace();
+        if (!workspace) {
+            throw new ToolError(PAGE_ERROR);
+        }
         const block = workspace.activeBlock;
         if (!block || block.id !== blockId) {
             throw new ToolError("The active block changed. Call get_query again.");
