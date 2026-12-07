@@ -217,6 +217,92 @@ describe("studioBuilder", () => {
         expect(block.node).toEqual({ name: "Other", url: "https://other.test" });
     });
 
+    it("writes SQL into a SQL block", async () => {
+        addStudioNode();
+        const sqlBlock = workspace.addBlock();
+        await workspace.setBlockMode(sqlBlock.id, "sql");
+        queryBlocks.update(sqlBlock.id, { datasetKey: "old" });
+        attach();
+
+        const written = studioBuilder.writeSql(sqlBlock.id, "SELECT 1");
+
+        expect(queryBlocks.find(sqlBlock.id)?.sql).toBe("SELECT 1");
+        expect(queryBlocks.find(sqlBlock.id)?.datasetKey).toBeNull();
+        expect(written.sql).toBe("SELECT 1");
+    });
+
+    it("refuses to write SQL into a builder block", async () => {
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+
+        expect(() => studioBuilder.writeSql(block.id, "SELECT 1")).toThrow(
+            "The block is not a SQL block. Call get_query again."
+        );
+    });
+
+    it("refuses a block that is gone", () => {
+        addStudioNode();
+        workspace.addBlock();
+        attach();
+
+        expect(() => studioBuilder.writeSql("gone", "SELECT 1")).toThrow(
+            "The active block changed. Call get_query again."
+        );
+    });
+
+    it("adds a SQL block and selects it", async () => {
+        addStudioNode();
+        const first = workspace.addBlock();
+        attach();
+        const count = queryBlocks.all().length;
+
+        const block = studioBuilder.addSqlBlock("SELECT 1");
+
+        expect(queryBlocks.all()).toHaveLength(count + 1);
+        expect(block.id).not.toBe(first.id);
+        expect(workspace.activeBlockId).toBe(block.id);
+        expect(block.mode).toBe("sql");
+        expect(block.sql).toBe("SELECT 1");
+    });
+
+    it("a new SQL block takes the node of the active block", async () => {
+        const nodeA = addStudioNode();
+        const nodeB = addNode({ name: "Other", url: "https://other.test" });
+        const first = workspace.addBlock();
+        await workspace.setBlockNode(first.id, nodeA);
+        selectNode(nodeB.id);
+        attach();
+
+        const block = studioBuilder.addSqlBlock("SELECT 1");
+
+        expect(block.node).toEqual({ name: "IHM", url: "https://ihm.test" });
+        expect(queryBlocks.find(block.id)?.node.url).toBe("https://ihm.test");
+    });
+
+    it("the builder block keeps its draft", async () => {
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+        studioBuilder.writeDraft(block.id, DRAFT);
+
+        studioBuilder.addSqlBlock("SELECT 1");
+
+        expect(queryBlocks.find(block.id)?.draft).toEqual(DRAFT);
+    });
+
+    it("block() maps the SQL text", async () => {
+        addStudioNode();
+        attach();
+        const builder = await studioBuilder.builderBlock();
+        expect(studioBuilder.block()?.sql).toBe("");
+
+        studioBuilder.addSqlBlock("SELECT 1");
+
+        expect(studioBuilder.block()?.id).not.toBe(builder.id);
+        expect(studioBuilder.block()?.sql).toBe("SELECT 1");
+    });
+
     it("asks for a node when Studio has none", async () => {
         workspace.addBlock();
         attach();

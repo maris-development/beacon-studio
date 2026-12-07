@@ -3,7 +3,6 @@ import { SQLQueryBuilder } from "@/beacon-api/query";
 import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { parseEntries } from "@/data-browser/datasets";
-import type { Message } from "@/i18n";
 import type { QueryDraft } from "@/query/draft";
 import { findByUrl, getCurrentNode } from "@/services/beacon-node";
 import { readOnlyPreview } from "@/sql/guard";
@@ -14,6 +13,7 @@ import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "..
 import { ToolError } from "../core/registry";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
 import { PAGE_ERROR } from "../core/tools/common";
+import { guardReasonText } from "../core/tools/sql";
 
 function toHostNode(node: BeaconNode | null): HostNode | null {
     if (!node) {
@@ -87,14 +87,6 @@ function countSignal(stop: AbortSignal): CountSignal {
     };
 }
 
-// The model gets the guard key, plus its values when the reason has them.
-function reasonText(reason: Message): string {
-    if (reason.values && Object.keys(reason.values).length > 0) {
-        return `${reason.key} ${JSON.stringify(reason.values)}`;
-    }
-    return reason.key;
-}
-
 // Arrow gives an Int64 as a bigint. A node can also send a number or a numeric string.
 function countOf(value: unknown): number {
     let count = Number.NaN;
@@ -163,6 +155,14 @@ function activeBuilderBlock(workspace: QueryWorkspace): BuilderBlock | null {
     };
 }
 
+function mappedActiveBlock(workspace: QueryWorkspace, blockId: string): BuilderBlock {
+    const result = activeBuilderBlock(workspace);
+    if (!result || result.id !== blockId) {
+        throw new ToolError("The active block changed. Call get_query again.");
+    }
+    return result;
+}
+
 export const studioBuilder: BuilderHost = {
     page() {
         return activePageId();
@@ -217,11 +217,29 @@ export const studioBuilder: BuilderHost = {
     querySql(compiled) {
         return toSql(compiled);
     },
-    writeSql() {
-        throw new ToolError("Not available yet.");
+    writeSql(blockId, sql) {
+        const workspace = requireWorkspace();
+        const block = workspace.activeBlock;
+        if (!block || block.id !== blockId) {
+            throw new ToolError("The active block changed. Call get_query again.");
+        }
+        if (queryModeOf(block) !== "sql") {
+            throw new ToolError("The block is not a SQL block. Call get_query again.");
+        }
+        workspace.updateBlockSql(blockId, sql);
+        return mappedActiveBlock(workspace, blockId);
     },
-    addSqlBlock() {
-        throw new ToolError("Not available yet.");
+    addSqlBlock(sql) {
+        const workspace = requireWorkspace();
+        // A SQL block with no node ref gets the workspace default.
+        const node = workspace.activeBlock?.node;
+        let added;
+        if (hasNodeRef(node)) {
+            added = workspace.addFromSql(sql, undefined, node);
+        } else {
+            added = workspace.addFromSql(sql);
+        }
+        return mappedActiveBlock(workspace, added.id);
     },
     requireFilter() {
         return getSettings().requireQueryFilters;
@@ -255,7 +273,9 @@ export const studioBuilder: BuilderHost = {
                 requireFilter: getSettings().requireQueryFilters
             });
             if (result.kind === "refused") {
-                throw new ToolError(`Studio refused the count SQL: ${reasonText(result.reason)}.`);
+                throw new ToolError(
+                    `Studio refused the count SQL: ${guardReasonText(result.reason)}.`
+                );
             }
             if (result.value.cancelled) {
                 throw stoppedError(limit.timedOut());
