@@ -215,6 +215,7 @@
     let lastSeenDraftTable = initialDraft?.tableName ?? "";
 
     // Follows a table that another writer puts in the draft.
+    // Runs before the parameter block effects, so its emit sees the new table.
     $effect(() => {
         const incoming = initialDraft?.tableName ?? "";
         if (incoming === lastSeenDraftTable) return;
