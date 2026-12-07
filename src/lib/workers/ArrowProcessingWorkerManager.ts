@@ -66,6 +66,7 @@ export class ArrowProcessingWorkerManager {
                 case "loadTable":
                 case "unloadTable":
                 case "getColumnMinMax":
+                case "getColumnTextValues":
                 case "countPointsInRing":
                 case "findSimilarRowsByLatLon":
                     task.resolve(event.data.result);
@@ -151,6 +152,20 @@ export class ArrowProcessingWorkerManager {
     ): Promise<{ min: number; max: number }> {
         await this.ensureLoaded(key, table);
         return this.sendTask({ action: "getColumnMinMax", payload: { key, columnName: column } });
+    }
+
+    /** The unique values of a column as text, sorted A to Z. */
+    async getColumnTextValues(
+        key: string,
+        table: ApacheArrow.Table,
+        column: string,
+        max: number
+    ): Promise<{ values: string[]; truncated: boolean }> {
+        await this.ensureLoaded(key, table);
+        return this.sendTask({
+            action: "getColumnTextValues",
+            payload: { key, columnName: column, max }
+        });
     }
 
     /**

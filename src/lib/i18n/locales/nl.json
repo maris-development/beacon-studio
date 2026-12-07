@@ -108,6 +108,7 @@
             "hours": "uur",
             "decimals": "decimalen",
             "km": "km",
+            "values": "waarden",
             "rows": "rijen",
             "seconds": "seconden"
         },
@@ -171,6 +172,10 @@
             "crossSectionWidthKm": {
                 "label": "Breedte doorsnede",
                 "description": "De breedte van een nieuwe doorsnedeband."
+            },
+            "mapMaxColorValues": {
+                "label": "Kaartkleurwaarden",
+                "description": "Het maximum aantal verschillende tekstwaarden dat een eigen kleur op de kaart krijgt. Daarboven krijgen alle punten één kleur."
             },
             "sampleAfterRows": {
                 "label": "Steekproefdrempel plot",
@@ -581,7 +586,8 @@
         "toast": {
             "groupFailed": "Kan dataset niet groeperen op lat/lon:",
             "pickDataColumn": "Kies de datakolom die je in de kaartviewer wilt tonen. Standaard toont de kaart de eerste (numerieke) datakolom.",
-            "noDataColumn": "Deze query heeft geen datakolom om op de kaart te tonen."
+            "noDataColumn": "Deze query heeft geen datakolom om op de kaart te tonen.",
+            "tooManyValues": "Deze kolom heeft meer dan {count, number} waarden. Alle punten krijgen één kleur."
         },
         "control": {
             "toggleAttribution": "Bronvermelding tonen of verbergen",
@@ -972,7 +978,10 @@
         "minimum": "Minimum",
         "maximum": "Maximum",
         "minimumTitle": "De waarde links op de schaal",
-        "maximumTitle": "De waarde rechts op de schaal"
+        "maximumTitle": "De waarde rechts op de schaal",
+        "categoryCount": "{count, plural, one {# waarde} other {# waarden}}, gesorteerd van A tot Z",
+        "tooManyValues": "Meer dan {count, number} waarden: alle punten hebben één kleur.",
+        "noValues": "Deze kolom heeft geen waarden."
     },
     "geo": {
         "area": {

@@ -2,6 +2,9 @@ import * as ApacheArrow from "apache-arrow";
 import type { SortDirection } from "./util-types";
 import { alignLongitude, LongitudeRange, wrapLongitude } from "./geo/longitude";
 
+/** Alphabetical order, with numbers by value. */
+const textOrder = new Intl.Collator("en", { numeric: true }).compare;
+
 export class ApacheArrowUtils {
     /**
      * Creates a deep clone of the provided value, attempting to preserve complex types such as Dates, Maps, and Sets.
@@ -346,7 +349,7 @@ export class ApacheArrowUtils {
     /**
      * Calculates the minimum and maximum numeric values in a specified column of an Apache Arrow table.
      *
-     * Supports columns of type Timestamp, Date, Int, and Float. For unsupported types, returns `{min: NaN, max: NaN}`.
+     * Supports columns of type Timestamp, Date, Time, Duration, Int, and Float. For unsupported types, returns `{min: NaN, max: NaN}`.
      * Skips null and undefined values during calculation.
      *
      *
@@ -373,6 +376,8 @@ export class ApacheArrowUtils {
             case ApacheArrow.Type.Date:
             case ApacheArrow.Type.Int:
             case ApacheArrow.Type.Float:
+            case ApacheArrow.Type.Time:
+            case ApacheArrow.Type.Duration:
                 break;
             default:
                 console.warn(
@@ -384,14 +389,64 @@ export class ApacheArrowUtils {
         let min = Number.POSITIVE_INFINITY;
         let max = Number.NEGATIVE_INFINITY;
 
-        for (const value of colArray) {
-            if (value === null || value === undefined) continue; // Skip null/undefined values
+        for (let i = 0; i < colArray.length; i++) {
+            // A typed array reads a null slot as 0, so test the validity bitmap.
+            if (!colVec.isValid(i)) continue;
+
+            const value = colArray[i];
+            if (value === null || value === undefined) continue;
             if (value < min) min = value;
             if (value > max) max = value;
         }
 
         // An Int64 or Timestamp column holds bigints; callers expect numbers.
         return { min: Number(min), max: Number(max) };
+    }
+
+    /**
+     * The unique values of a column as text, sorted A to Z.
+     *
+     * A run of digits sorts by its value ("2" before "10"). A minus sign and a
+     * decimal point are plain text, so "-5" sorts before "-10" and "1.5" before "1.10".
+     *
+     * Values that differ only in case are one value. The first form of each value
+     * in the column is the one returned. Null, undefined and NaN are left out.
+     * The map gives each value a colour by its place in this list.
+     *
+     * @param table - The Apache Arrow table that holds the column.
+     * @param column - The name of the column.
+     * @param max - The most values to collect. The read stops at the first value above it.
+     * @returns The unique values in alphabetical order, and `truncated` when the column holds more than `max`.
+     * @throws If the specified column is not found in the table schema.
+     */
+    static getColumnTextValues<T extends ApacheArrow.TypeMap>(
+        table: ApacheArrow.Table<T>,
+        column: string,
+        max = Number.POSITIVE_INFINITY
+    ): { values: string[]; truncated: boolean } {
+        const vector: ApacheArrow.Vector | null = table.getChild(column);
+        if (!vector) throw new Error(`Column "${column}" not found in table schema.`);
+
+        // The lowercase key of each value, with its first original form.
+        const unique = new Map<string, string>();
+
+        for (let i = 0; i < vector.length; i++) {
+            if (!vector.isValid(i)) continue;
+
+            const value = vector.get(i);
+            if (value === null || value === undefined) continue;
+            if (typeof value === "number" && Number.isNaN(value)) continue;
+
+            const text = String(value);
+            const key = text.toLowerCase();
+            if (unique.has(key)) continue;
+
+            if (unique.size >= max) return { values: [], truncated: true };
+            unique.set(key, text);
+        }
+
+        const keys = [...unique.keys()].sort(textOrder);
+        return { values: keys.map((key) => unique.get(key)!), truncated: false };
     }
 
     /**

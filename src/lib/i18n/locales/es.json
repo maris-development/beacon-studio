@@ -108,6 +108,7 @@
             "hours": "horas",
             "decimals": "decimales",
             "km": "km",
+            "values": "valores",
             "rows": "filas",
             "seconds": "segundos"
         },
@@ -171,6 +172,10 @@
             "crossSectionWidthKm": {
                 "label": "Anchura de la sección transversal",
                 "description": "La anchura de una nueva banda de sección transversal."
+            },
+            "mapMaxColorValues": {
+                "label": "Valores de color del mapa",
+                "description": "El número máximo de valores de texto distintos que reciben su propio color en el mapa. Por encima, todos los puntos reciben un solo color."
             },
             "sampleAfterRows": {
                 "label": "Umbral de muestreo del gráfico",
@@ -581,7 +586,8 @@
         "toast": {
             "groupFailed": "No se pudo agrupar el conjunto de datos por lat/lon:",
             "pickDataColumn": "Asegúrate de seleccionar la columna de datos que quieres mostrar en el visor de mapas. Por defecto se muestra la primera columna de datos (numérica).",
-            "noDataColumn": "Esta consulta no tiene ninguna columna de datos para mostrar en el mapa."
+            "noDataColumn": "Esta consulta no tiene ninguna columna de datos para mostrar en el mapa.",
+            "tooManyValues": "Esta columna tiene más de {count, number} valores. Todos los puntos reciben un solo color."
         },
         "control": {
             "toggleAttribution": "Mostrar u ocultar la atribución",
@@ -972,7 +978,10 @@
         "minimum": "Mínimo",
         "maximum": "Máximo",
         "minimumTitle": "El valor a la izquierda de la escala",
-        "maximumTitle": "El valor a la derecha de la escala"
+        "maximumTitle": "El valor a la derecha de la escala",
+        "categoryCount": "{count, plural, one {# valor} other {# valores}}, ordenados de la A a la Z",
+        "tooManyValues": "Más de {count, number} valores: todos los puntos tienen un solo color.",
+        "noValues": "Esta columna no tiene valores."
     },
     "geo": {
         "area": {

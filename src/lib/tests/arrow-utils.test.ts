@@ -163,3 +163,118 @@ describe("groupByCoordinate with missing values", () => {
         ).toHaveLength(2);
     });
 });
+
+describe("getColumnTextValues", () => {
+    const valuesOf = (table: ApacheArrow.Table, column: string) =>
+        ApacheArrowUtils.getColumnTextValues(table, column).values;
+
+    it("returns the unique values sorted A to Z, without nulls", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray(
+                ["delta", "alpha", null, "charlie", "delta"],
+                new ApacheArrow.Utf8()
+            )
+        });
+
+        expect(valuesOf(table, "name")).toEqual(["alpha", "charlie", "delta"]);
+    });
+
+    it("treats values that differ only in case as one value, in its first form", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray(
+                ["ARGO_Float", "c", "argo_float", "B", "b"],
+                new ApacheArrow.Utf8()
+            )
+        });
+
+        expect(valuesOf(table, "name")).toEqual(["ARGO_Float", "B", "c"]);
+    });
+
+    it("sorts numbers in text by value", () => {
+        const table = new ApacheArrow.Table({
+            station: ApacheArrow.vectorFromArray(
+                ["10", "2", "st-10", "st-2"],
+                new ApacheArrow.Utf8()
+            )
+        });
+
+        expect(valuesOf(table, "station")).toEqual(["2", "10", "st-2", "st-10"]);
+    });
+
+    it("returns no values for a column of nulls", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray([null, null], new ApacheArrow.Utf8())
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "name")).toEqual({
+            values: [],
+            truncated: false
+        });
+    });
+
+    it("reads a minus sign and a decimal point as text", () => {
+        const table = new ApacheArrow.Table({
+            value: ApacheArrow.vectorFromArray(["-10", "1.10", "-5", "1.5"], new ApacheArrow.Utf8())
+        });
+
+        expect(valuesOf(table, "value")).toEqual(["-5", "-10", "1.5", "1.10"]);
+    });
+
+    it("reads a dictionary column", () => {
+        const type = new ApacheArrow.Dictionary(new ApacheArrow.Utf8(), new ApacheArrow.Int32());
+        const table = new ApacheArrow.Table({
+            station: ApacheArrow.vectorFromArray(["b", "a", "b", null], type)
+        });
+
+        expect(valuesOf(table, "station")).toEqual(["a", "b"]);
+    });
+
+    it("keys a boolean as text", () => {
+        const table = new ApacheArrow.Table({
+            flag: ApacheArrow.vectorFromArray([true, false, true], new ApacheArrow.Bool())
+        });
+
+        expect(valuesOf(table, "flag")).toEqual(["false", "true"]);
+    });
+
+    it("reports a column with more values than the limit", () => {
+        const table = new ApacheArrow.Table({
+            name: ApacheArrow.vectorFromArray(["a", "b", "a", "c"], new ApacheArrow.Utf8())
+        });
+
+        expect(ApacheArrowUtils.getColumnTextValues(table, "name", 2)).toEqual({
+            values: [],
+            truncated: true
+        });
+        expect(ApacheArrowUtils.getColumnTextValues(table, "name", 3)).toEqual({
+            values: ["a", "b", "c"],
+            truncated: false
+        });
+    });
+
+    it("throws on an unknown column", () => {
+        const table = ApacheArrow.tableFromArrays({ a: ["x"] });
+        expect(() => ApacheArrowUtils.getColumnTextValues(table, "b")).toThrow();
+    });
+});
+
+describe("getColumnMinMax with nulls", () => {
+    it("skips a null slot of a number column", () => {
+        const table = new ApacheArrow.Table({
+            value: ApacheArrow.vectorFromArray([5, null, 3], new ApacheArrow.Float64())
+        });
+
+        expect(ApacheArrowUtils.getColumnMinMax(table, "value")).toEqual({ min: 3, max: 5 });
+    });
+
+    it("reads the range of a Time column", () => {
+        const table = new ApacheArrow.Table({
+            time: ApacheArrow.vectorFromArray(
+                [5000, 1000, null, 3000],
+                new ApacheArrow.TimeMillisecond()
+            )
+        });
+
+        expect(ApacheArrowUtils.getColumnMinMax(table, "time")).toEqual({ min: 1000, max: 5000 });
+    });
+});

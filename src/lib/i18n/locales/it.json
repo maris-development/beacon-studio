@@ -108,6 +108,7 @@
             "hours": "ore",
             "decimals": "decimali",
             "km": "km",
+            "values": "valori",
             "rows": "righe",
             "seconds": "secondi"
         },
@@ -171,6 +172,10 @@
             "crossSectionWidthKm": {
                 "label": "Larghezza sezione",
                 "description": "La larghezza di una nuova fascia di sezione."
+            },
+            "mapMaxColorValues": {
+                "label": "Valori colore della mappa",
+                "description": "Il numero massimo di valori di testo distinti che ricevono un proprio colore sulla mappa. Oltre questo, tutti i punti ricevono un solo colore."
             },
             "sampleAfterRows": {
                 "label": "Soglia di campionamento grafico",
@@ -581,7 +586,8 @@
         "toast": {
             "groupFailed": "Impossibile raggruppare il dataset per lat/lon:",
             "pickDataColumn": "Seleziona la colonna dati da mostrare nel visualizzatore mappa. Per impostazione predefinita, la mappa mostra la prima colonna dati (numerica).",
-            "noDataColumn": "Questa query non ha una colonna dati da mostrare sulla mappa."
+            "noDataColumn": "Questa query non ha una colonna dati da mostrare sulla mappa.",
+            "tooManyValues": "Questa colonna ha più di {count, number} valori. Tutti i punti ricevono un solo colore."
         },
         "control": {
             "toggleAttribution": "Mostra o nascondi attribuzione",
@@ -972,7 +978,10 @@
         "minimum": "Minimo",
         "maximum": "Massimo",
         "minimumTitle": "Il valore a sinistra della scala",
-        "maximumTitle": "Il valore a destra della scala"
+        "maximumTitle": "Il valore a destra della scala",
+        "categoryCount": "{count, plural, one {# valore} other {# valori}}, in ordine dalla A alla Z",
+        "tooManyValues": "Più di {count, number} valori: tutti i punti hanno un solo colore.",
+        "noValues": "Questa colonna non ha valori."
     },
     "geo": {
         "area": {
