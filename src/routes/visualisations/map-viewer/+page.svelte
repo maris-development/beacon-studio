@@ -21,6 +21,7 @@
     import type { CoordinatePair, SpatialSelection } from "@/geo/spatial-selection";
     import { addToast } from "@/stores/toasts";
     import { setActivePage } from "@/stores/active-page.svelte";
+    import type { MapViewState } from "@/stores/stored-query";
     import { settings } from "@/stores/settings";
     import { t } from "@/i18n";
 
@@ -45,7 +46,14 @@
     let isColumnsOpen = $state(false);
 
     onMount(() => {
-        const clearPage = setActivePage({ page: "map", workspace });
+        const clearPage = setActivePage({
+            page: "map",
+            workspace,
+            applyView: (blockId, view) => {
+                map.applyViewState(blockId, view as MapViewState);
+                void map.showDataColumn(true, false);
+            }
+        });
         // A deep-link opens one more block. `?q=` comes from "open in workbench"
         // and brings the saved builder state. `?query=` comes from a share link.
         const resolved = resolveUrlQuery(page.url);

@@ -23,6 +23,12 @@ describe("active page", () => {
         expect(getActivePage()?.page).toBe("workbench");
     });
 
+    it("keeps the applyView handle", () => {
+        const applyView = () => {};
+        clears.push(setActivePage({ page: "map", workspace: {}, applyView }));
+        expect(getActivePage()?.applyView).toBe(applyView);
+    });
+
     it("clear empties it", () => {
         const clear = set("workbench");
         clear();

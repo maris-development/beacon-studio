@@ -4,6 +4,8 @@ export interface ActivePage {
     page: PageId;
     // Typed unknown so this store imports no component.
     workspace: unknown;
+    // The page applies a display state of one block to its visible view.
+    applyView?: (blockId: string, view: unknown) => void;
 }
 
 let active: ActivePage | null = $state.raw(null);
