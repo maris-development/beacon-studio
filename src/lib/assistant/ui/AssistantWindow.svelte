@@ -7,6 +7,7 @@
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import SquarePenIcon from "@lucide/svelte/icons/square-pen";
     import Button from "@/components/buttons/Button.svelte";
+    import { activePageId } from "../host/studio-host";
     import { assistantT } from "../i18n";
     import { assistantChat } from "../state/chat.svelte";
     import { assistantConfig } from "../state/config";
@@ -53,7 +54,11 @@
     }
 </script>
 
-<div class="assistant-window" class:is-open={$assistantWindow.open}>
+<div
+    class="assistant-window"
+    class:is-open={$assistantWindow.open}
+    class:on-map={activePageId() === "map"}
+>
     {#if $assistantWindow.open}
         <div
             class="panel"
@@ -157,6 +162,10 @@
         right: 16px;
         bottom: var(--assistant-offset-bottom, 16px);
         z-index: 45;
+
+        &.on-map {
+            --assistant-offset-bottom: 48px;
+        }
     }
 
     .launcher {
