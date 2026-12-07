@@ -106,7 +106,9 @@ function makeBuilder(
         },
         writeSql: (_id, sql) => makeBlock({ sql }),
         addSqlBlock: (sql) => makeBlock({ sql }),
-        requireFilter: () => false
+        requireFilter: () => false,
+        runReason: () => null,
+        preview: async () => ({ columns: [], rows: [], truncated: false })
     };
     return { builder, writes, counts, builderBlockCalls: () => builderBlockCalls };
 }
@@ -582,7 +584,8 @@ describe("builder tools", () => {
             "set_column_filters",
             "set_time_range",
             "set_area",
-            "get_sql"
+            "get_sql",
+            "preview_query"
         ]);
         expect(onMap.map((tool) => tool.name)).toEqual([
             "list_tables",

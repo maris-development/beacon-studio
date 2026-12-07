@@ -53,7 +53,9 @@ function makeBuilder(
             adds.push(sql);
             return makeBlock({ id: "b2", name: "Untitled (2)", sql });
         },
-        requireFilter: () => requireFilter
+        requireFilter: () => requireFilter,
+        runReason: () => null,
+        preview: async () => ({ columns: [], rows: [], truncated: false })
     };
     return { builder, writes, adds };
 }

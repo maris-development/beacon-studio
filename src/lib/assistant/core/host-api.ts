@@ -54,4 +54,14 @@ export interface BuilderHost {
     addSqlBlock(sql: string): BuilderBlock;
     /** The user setting `requireQueryFilters`. */
     requireFilter(): boolean;
+    /** The text that blocks Run for this block, with the user setting `requireQueryFilters`. Null when Run is free. */
+    runReason(blockId: string): string | null;
+    /** Runs a preview of the block on its node: 100 rows and 30 seconds at most. Throws `ToolError` on a timeout or a stop. */
+    preview(blockId: string, signal: AbortSignal): Promise<PreviewRows>;
+}
+
+export interface PreviewRows {
+    columns: string[];
+    rows: Record<string, unknown>[];
+    truncated: boolean;
 }

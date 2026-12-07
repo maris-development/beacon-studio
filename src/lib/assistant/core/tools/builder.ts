@@ -18,8 +18,9 @@ import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../registry";
 import type { ColumnInfo } from "../table-schema";
 import type { AssistantPermissions } from "../types";
-import { requireWorkbench, strictObject } from "./common";
+import { INCOMPLETE_ERROR, requireWorkbench, strictObject } from "./common";
 import { metadataTools, resolveTable } from "./metadata";
+import { previewTools } from "./preview";
 import { sqlTools } from "./sql";
 
 const MAX_COLUMNS = 100;
@@ -40,8 +41,7 @@ const FILTER_OPS: FilterOp[] = [
 const NULLABLE_VALUE = { type: ["string", "number", "null"] };
 const NULLABLE_STRING = { type: ["string", "null"] };
 
-export const INCOMPLETE_ERROR =
-    "The query is not complete. Select a table and at least one column.";
+export { INCOMPLETE_ERROR };
 
 function nodeName(node: HostNode | null): string | null {
     if (!node) {
@@ -394,6 +394,7 @@ export function toolsForPage(
     return [
         ...tools,
         ...builderTools(host, builder, cache, permissions),
-        ...sqlTools(builder, permissions)
+        ...sqlTools(builder, permissions),
+        ...previewTools(builder)
     ];
 }

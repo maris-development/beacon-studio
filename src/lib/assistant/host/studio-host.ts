@@ -244,6 +244,12 @@ export const studioBuilder: BuilderHost = {
     requireFilter() {
         return getSettings().requireQueryFilters;
     },
+    runReason() {
+        throw new ToolError("Not available yet.");
+    },
+    async preview() {
+        throw new ToolError("Not available yet.");
+    },
     async countRows(blockId, signal) {
         const workspace = requireWorkspace();
         if (workspace.activeBlockId !== blockId) {
