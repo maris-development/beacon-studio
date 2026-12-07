@@ -13,8 +13,10 @@ import { activePageId, studioBuilder, studioHost } from "../studio-host";
 
 const fake = vi.hoisted(() => {
     const state = {
-        requests: [] as { url: string; sql: string }[],
+        requests: [] as { url: string; sql: string; query: unknown }[],
         count: 42n as unknown,
+        // Not null: the batch holds these rows, with a column x.
+        rows: null as null | Record<string, unknown>[],
         // Null sends one count batch. A function replaces the answer of the node.
         answer: null as null | ((signal: AbortSignal) => Promise<never>)
     };
@@ -30,13 +32,13 @@ vi.mock("@/beacon-api/client", async (importOriginal) => {
                 return [{ name: "abs", node: node.url }];
             },
             async queryBatches(query: { sql: string }, signal: AbortSignal) {
-                fake.requests.push({ url: node.url, sql: query.sql });
+                fake.requests.push({ url: node.url, sql: query.sql, query });
                 if (fake.answer) {
                     return fake.answer(signal);
                 }
                 const batch = {
-                    schema: { fields: [{ name: "count", type: "Int64" }] },
-                    toArray: () => [{ count: fake.count }]
+                    schema: { fields: [{ name: fake.rows ? "x" : "count", type: "Int64" }] },
+                    toArray: () => fake.rows ?? [{ count: fake.count }]
                 };
                 return {
                     queryId: null,
@@ -379,6 +381,7 @@ describe("studioBuilder.countRows", () => {
         workspace = new QueryWorkspace();
         fake.requests.length = 0;
         fake.count = 42n;
+        fake.rows = null;
         fake.answer = null;
         setSetting("requireQueryFilters", true);
     });
@@ -570,5 +573,150 @@ describe("studioBuilder.countRows", () => {
             "The active block changed. Call get_query again."
         );
         expect(fake.requests).toEqual([]);
+    });
+});
+
+describe("studioBuilder preview", () => {
+    const requireFilters = getSettings().requireQueryFilters;
+
+    beforeEach(() => {
+        for (const node of getNodes()) removeNode(node.id);
+        queryBlocks.clear();
+        setActiveBlockId(null);
+        workspace = new QueryWorkspace();
+        fake.requests.length = 0;
+        fake.rows = null;
+        fake.answer = null;
+        setSetting("requireQueryFilters", true);
+    });
+
+    afterEach(() => {
+        for (const clear of clears.splice(0)) clear();
+        workspace.destroy();
+        setSetting("requireQueryFilters", requireFilters);
+        vi.useRealTimers();
+    });
+
+    function rowsOf(count: number) {
+        return Array.from({ length: count }, (_, index) => ({ x: index }));
+    }
+
+    async function filledBlock() {
+        addStudioNode();
+        attach();
+        const block = await studioBuilder.builderBlock();
+        studioBuilder.writeDraft(block.id, FILTERED);
+        return block;
+    }
+
+    async function sqlBlock(sql: string) {
+        addStudioNode();
+        attach();
+        const block = studioBuilder.addSqlBlock(sql);
+        return block;
+    }
+
+    it("previews a builder block with 100 rows", async () => {
+        const block = await filledBlock();
+        fake.rows = rowsOf(150);
+
+        const result = await studioBuilder.preview(block.id, live());
+
+        const { output, ...compiled } = JSON.parse(JSON.stringify(workspace.activeBlock!.compiled));
+        expect(output).toBeDefined();
+        expect(fake.requests[0].query).toEqual(compiled);
+        expect(result.columns).toEqual(["x"]);
+        expect(result.rows).toHaveLength(100);
+        expect(result.truncated).toBe(true);
+    });
+
+    it("previews a SQL block through the guard", async () => {
+        const block = await sqlBlock("SELECT x FROM t WHERE x > 1");
+        fake.rows = rowsOf(150);
+
+        const result = await studioBuilder.preview(block.id, live());
+
+        expect(fake.requests.map((request) => request.sql)).toEqual([
+            "SELECT x FROM t WHERE x > 1"
+        ]);
+        expect(result.rows).toHaveLength(100);
+        expect(result.truncated).toBe(true);
+    });
+
+    it("gives all rows when fewer than the limit come back", async () => {
+        const block = await filledBlock();
+        fake.rows = rowsOf(3);
+
+        const result = await studioBuilder.preview(block.id, live());
+
+        expect(result.rows).toHaveLength(3);
+        expect(result.truncated).toBe(false);
+    });
+
+    it("refuses a preview when the block is gone", async () => {
+        const block = await filledBlock();
+        workspace.addBlock();
+
+        await expect(studioBuilder.preview(block.id, live())).rejects.toThrow(
+            new ToolError("The active block changed. Call get_query again.")
+        );
+        await expect(studioBuilder.preview("gone", live())).rejects.toThrow(
+            "The active block changed. Call get_query again."
+        );
+        expect(fake.requests).toEqual([]);
+    });
+
+    it("refuses a preview when Run became blocked", async () => {
+        const block = await filledBlock();
+        const reason = studioBuilder.runReason(block.id);
+        expect(reason).toBeNull();
+        studioBuilder.writeDraft(block.id, {
+            ...FILTERED,
+            selectedFields: [{ name: "x", type: "Float64", selected_filters: [] }]
+        });
+
+        await expect(studioBuilder.preview(block.id, live())).rejects.toThrow(
+            new ToolError(studioBuilder.runReason(block.id)!)
+        );
+        expect(fake.requests).toEqual([]);
+    });
+
+    it("stops a preview after 30 seconds", async () => {
+        const block = await filledBlock();
+        vi.useFakeTimers();
+        fake.answer = () => new Promise<never>(() => {});
+
+        const pending = studioBuilder.preview(block.id, live());
+        const checked = expect(pending).rejects.toThrow(
+            new ToolError("The preview took longer than 30 seconds.")
+        );
+        await vi.advanceTimersByTimeAsync(30_000);
+        await checked;
+    });
+
+    it("stops a preview on a user stop", async () => {
+        const block = await filledBlock();
+        fake.answer = () => new Promise<never>(() => {});
+        const controller = new AbortController();
+
+        const pending = studioBuilder.preview(block.id, controller.signal);
+        const checked = expect(pending).rejects.toThrow(new ToolError("The preview stopped."));
+        controller.abort();
+        await checked;
+    });
+
+    it("gives the run reason of a block", async () => {
+        const block = await sqlBlock("SELECT x FROM t");
+
+        const reason = studioBuilder.runReason(block.id);
+        expect(reason).toEqual(expect.any(String));
+        expect(reason).not.toBe("");
+
+        setSetting("requireQueryFilters", false);
+        expect(studioBuilder.runReason(block.id)).toBeNull();
+
+        setSetting("requireQueryFilters", true);
+        studioBuilder.writeSql(block.id, "SELECT x FROM t WHERE x > 1");
+        expect(studioBuilder.runReason(block.id)).toBeNull();
     });
 });

@@ -5,12 +5,16 @@ import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte
 import { parseEntries } from "@/data-browser/datasets";
 import type { QueryDraft } from "@/query/draft";
 import { findByUrl, getCurrentNode } from "@/services/beacon-node";
+import { translate } from "@/i18n";
+import type { QueryInput } from "@maris-development/beacon-client";
 import { readOnlyPreview } from "@/sql/guard";
+import { runPreview, type PreviewResult } from "@/sql/run";
 import { getActivePage } from "@/stores/active-page.svelte";
 import { getSettings } from "@/stores/settings";
 import { hasNodeRef, queryModeOf, sqlTextOf } from "@/stores/stored-query";
 import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../core/host-api";
 import { ToolError } from "../core/registry";
+import { PREVIEW_LIMIT } from "../core/summarise";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
 import { PAGE_ERROR } from "../core/tools/common";
 import { guardReasonText } from "../core/tools/sql";
@@ -31,7 +35,7 @@ function clientFor(node: HostNode) {
     return makeBeaconClient(stored);
 }
 
-const COUNT_TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 30_000;
 
 function toSql(compiled: CompiledQuery): string {
     try {
@@ -41,23 +45,23 @@ function toSql(compiled: CompiledQuery): string {
     }
 }
 
-function stoppedError(timedOut: boolean): ToolError {
+function stoppedError(timedOut: boolean, subject: "count" | "preview"): ToolError {
     if (timedOut) {
-        return new ToolError("The count took longer than 30 seconds.");
+        return new ToolError(`The ${subject} took longer than 30 seconds.`);
     }
-    return new ToolError("The count stopped.");
+    return new ToolError(`The ${subject} stopped.`);
 }
 
-interface CountSignal {
+interface TimedSignal {
     signal: AbortSignal;
     timedOut(): boolean;
     done(): void;
 }
 
-// The stop signal of the user plus the time limit of a count.
-function countSignal(stop: AbortSignal): CountSignal {
+// The stop signal of the user plus a time limit.
+function timedSignal(stop: AbortSignal, ms: number): TimedSignal {
     if (typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function") {
-        const timeout = AbortSignal.timeout(COUNT_TIMEOUT_MS);
+        const timeout = AbortSignal.timeout(ms);
         return {
             signal: AbortSignal.any([stop, timeout]),
             timedOut: () => timeout.aborted,
@@ -71,7 +75,7 @@ function countSignal(stop: AbortSignal): CountSignal {
     const timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
-    }, COUNT_TIMEOUT_MS);
+    }, ms);
     if (stop.aborted) {
         controller.abort();
     } else {
@@ -244,11 +248,91 @@ export const studioBuilder: BuilderHost = {
     requireFilter() {
         return getSettings().requireQueryFilters;
     },
-    runReason() {
-        throw new ToolError("Not available yet.");
+    runReason(blockId) {
+        const workspace = requireWorkspace();
+        const block = workspace.activeBlock;
+        if (!block || block.id !== blockId) {
+            throw new ToolError("The active block changed. Call get_query again.");
+        }
+        const reason = QueryWorkspace.blockReason(block, getSettings().requireQueryFilters);
+        if (!reason) {
+            return null;
+        }
+        return translate(reason.key, reason.values);
     },
-    async preview() {
-        throw new ToolError("Not available yet.");
+    async preview(blockId, signal) {
+        const workspace = requireWorkspace();
+        const block = workspace.activeBlock;
+        // The approval card stays open, so the user can change the block meanwhile.
+        if (!block || block.id !== blockId) {
+            throw new ToolError("The active block changed. Call get_query again.");
+        }
+        const reason = studioBuilder.runReason(blockId);
+        if (reason) {
+            throw new ToolError(reason);
+        }
+        const node = workspace.activeNode;
+        if (!node) {
+            throw new ToolError(
+                "No Beacon node is selected. Ask the user to select a node in Studio."
+            );
+        }
+        const stored = findByUrl(node.url);
+        if (!stored) {
+            throw new ToolError("The node is no longer in Studio.");
+        }
+        const compiled = block.compiled;
+        const sql = sqlTextOf(block);
+        const isSql = queryModeOf(block) === "sql";
+        if (!isSql && !compiled) {
+            throw new ToolError(INCOMPLETE_ERROR);
+        }
+        const limit = timedSignal(signal, TIMEOUT_MS);
+        try {
+            const client = makeBeaconClient(stored);
+            let result: PreviewResult;
+            if (isSql) {
+                const guarded = await readOnlyPreview(client, sql, {
+                    signal: limit.signal,
+                    requireFilter: getSettings().requireQueryFilters
+                });
+                if (guarded.kind === "refused") {
+                    throw new ToolError(
+                        `Studio refused the SQL: ${guardReasonText(guarded.reason)}.`
+                    );
+                }
+                result = guarded.value;
+            } else {
+                // The node takes the local query shape. No output field gives an Arrow stream.
+                const payload = JSON.parse(JSON.stringify(compiled)) as Record<string, unknown>;
+                delete payload.output;
+                result = await runPreview(client, payload as unknown as QueryInput, {
+                    signal: limit.signal,
+                    limit: PREVIEW_LIMIT
+                });
+            }
+            if (result.cancelled) {
+                throw stoppedError(limit.timedOut(), "preview");
+            }
+            return {
+                columns: result.columns,
+                rows: result.rows.slice(0, PREVIEW_LIMIT),
+                truncated: result.truncated || result.rows.length > PREVIEW_LIMIT
+            };
+        } catch (error) {
+            if (error instanceof ToolError) {
+                throw error;
+            }
+            if (limit.signal.aborted) {
+                throw stoppedError(limit.timedOut(), "preview");
+            }
+            if (error instanceof Error) {
+                throw new ToolError(error.message);
+            }
+            throw new ToolError("The preview failed.");
+        } finally {
+            limit.done();
+        }
     },
     async countRows(blockId, signal) {
         const workspace = requireWorkspace();
@@ -270,7 +354,7 @@ export const studioBuilder: BuilderHost = {
             throw new ToolError("The node is no longer in Studio.");
         }
         const sql = `SELECT COUNT(*) AS count FROM (${toSql(compiled).replace(/;\s*$/, "")}) AS q`;
-        const limit = countSignal(signal);
+        const limit = timedSignal(signal, TIMEOUT_MS);
         const started = performance.now();
         let rows: Record<string, unknown>[];
         try {
@@ -284,7 +368,7 @@ export const studioBuilder: BuilderHost = {
                 );
             }
             if (result.value.cancelled) {
-                throw stoppedError(limit.timedOut());
+                throw stoppedError(limit.timedOut(), "count");
             }
             rows = result.value.rows;
         } catch (error) {
@@ -292,7 +376,7 @@ export const studioBuilder: BuilderHost = {
                 throw error;
             }
             if (limit.signal.aborted) {
-                throw stoppedError(limit.timedOut());
+                throw stoppedError(limit.timedOut(), "count");
             }
             if (error instanceof Error) {
                 throw new ToolError(error.message);
