@@ -65,6 +65,10 @@ export interface BuilderHost {
     preview(blockId: string, signal: AbortSignal): Promise<PreviewRows>;
     /** Navigates to the view of the active block. */
     openView(view: ViewId): Promise<void>;
+    /** Sets the plot columns on the chart page. Throws `ToolError` on another page or block. */
+    setChart(blockId: string, columns: { x: string; y: string; color: string | null }): void;
+    /** Moves the map camera on the map page. Throws `ToolError` on another page or block. */
+    setMapCamera(blockId: string, camera: { center: [number, number]; zoom: number }): void;
 }
 
 /** How the host reads a column: Arrow gives a date and a timestamp as epoch milliseconds. */

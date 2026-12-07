@@ -247,6 +247,7 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
 - `SQLQueryBuilder.toSQL` (`beacon-api/query`) imports `@/utils`, which imports `$app/navigation`. Only `host/` calls it.
 - Seams in Studio: the flag (`vite.config.ts`, `build-info.ts`), the layout mount, the `assistantEnabled` setting, `addCatalog` in `i18n/index.ts`, `stores/active-page.svelte.ts`, and the boundary rules in `eslint.config.js`. A new seam needs a reason.
 - `stores/active-page.svelte.ts` is neutral. A page calls `setActivePage({ page, workspace })` on mount. The workbench and the map viewer do that now.
+- The result pages also register `applyView`. `set_chart` and `set_map_view` exist only on their own page. They apply through the page controller, because a write to `block.view` does not reach a mounted page. `show_view` navigates with `goto`, and the result page runs the query.
 - The strings live in `src/lib/assistant/locales/*.json`, under the prefix `assistant.`. The window adds them with `addCatalog`.
 - The toolkit is built per user message (`toolsForPage`) from the active page and the permissions. Builder tools exist only on the workbench.
 - A builder tool writes through `updateActiveDraft`. That call skips the write with no error while the block needs a draft seed, so the tool reads the block again and reports it.

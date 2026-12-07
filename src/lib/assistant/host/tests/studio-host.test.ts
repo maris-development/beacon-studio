@@ -6,11 +6,13 @@ import { getSettings, setSetting } from "@/stores/settings";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { compileDraft, makeEmptyDraft, type QueryDraft } from "@/query/draft";
 import { addNode, getNodes, removeNode, selectNode } from "@/services/beacon-node";
-import { setActivePage } from "@/stores/active-page.svelte";
+import { setActivePage, type ActivePage } from "@/stores/active-page.svelte";
 import { queryBlocks, setActiveBlockId } from "@/stores/query-blocks";
 import { snapshotNode } from "@/stores/stored-query";
+import { MetadataCache } from "../../core/metadata-cache";
 import { ToolError } from "../../core/registry";
 import { viewTools } from "../../core/tools/views";
+import { chartWithColumns } from "../view-state";
 import { activePageId, studioBuilder, studioHost } from "../studio-host";
 
 const fake = vi.hoisted(() => {
@@ -87,8 +89,11 @@ const DRAFT: QueryDraft = {
 let workspace: QueryWorkspace;
 const clears: Array<() => void> = [];
 
-function attach(page: "workbench" | "map" = "workbench") {
-    clears.push(setActivePage({ page, workspace }));
+function attach(
+    page: "workbench" | "map" | "chart" = "workbench",
+    applyView?: ActivePage["applyView"]
+) {
+    clears.push(setActivePage({ page, workspace, applyView }));
 }
 
 function addStudioNode() {
@@ -150,7 +155,7 @@ describe("studioBuilder", () => {
     it("show_view runs on the map page", async () => {
         await filledOnWorkbench();
         navigation.goto.mockClear();
-        const tool = viewTools(studioBuilder)[0];
+        const tool = viewTools(studioBuilder, new MetadataCache(studioHost))[0];
         const requests: unknown[] = [];
         const ctx = {
             permissions: {} as never,
@@ -164,6 +169,49 @@ describe("studioBuilder", () => {
         expect(requests).toHaveLength(1);
         expect(navigation.goto).toHaveBeenCalledWith("/visualisations/table-explorer");
         expect(result).toMatchObject({ view: "table", opened: true });
+    });
+
+    it("setChart calls applyView of the chart page", async () => {
+        const block = workspace.addBlock();
+        const calls: { blockId: string; view: unknown }[] = [];
+        attach("chart", (blockId, view) => {
+            calls.push({ blockId, view });
+        });
+        const columns = { x: "a", y: "b", color: null };
+        studioBuilder.setChart(block.id, columns);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].blockId).toBe(block.id);
+        const view = calls[0].view as ReturnType<typeof chartWithColumns>;
+        expect(view.plots[0].x.column).toBe("a");
+        expect(view.plots[0].y.column).toBe("b");
+    });
+
+    it("setChart refuses another block", () => {
+        workspace.addBlock();
+        attach("chart", () => {});
+        expect(() => studioBuilder.setChart("other", { x: "a", y: "b", color: null })).toThrow(
+            "Open the chart view first: call show_view."
+        );
+    });
+
+    it("setMapCamera refuses another page", () => {
+        const block = workspace.addBlock();
+        const calls: unknown[] = [];
+        attach("chart", (_id, view) => {
+            calls.push(view);
+        });
+        expect(() => studioBuilder.setMapCamera(block.id, { center: [0, 0], zoom: 1 })).toThrow(
+            "Open the map view first: call show_view."
+        );
+        expect(calls).toEqual([]);
+    });
+
+    it("setMapCamera refuses a page without applyView", () => {
+        const block = workspace.addBlock();
+        attach("map");
+        expect(() => studioBuilder.setMapCamera(block.id, { center: [0, 0], zoom: 1 })).toThrow(
+            ToolError
+        );
     });
 
     it("openView navigates to the view", async () => {

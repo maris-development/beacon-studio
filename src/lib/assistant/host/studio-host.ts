@@ -12,7 +12,7 @@ import type { QueryInput } from "@maris-development/beacon-client";
 import { DataType, Type } from "apache-arrow";
 import { readOnlyPreview } from "@/sql/guard";
 import { runPreview, type PreviewResult } from "@/sql/run";
-import { getActivePage } from "@/stores/active-page.svelte";
+import { getActivePage, type ActivePage } from "@/stores/active-page.svelte";
 import { getSettings } from "@/stores/settings";
 import { hasNodeRef, queryModeOf, sqlTextOf } from "@/stores/stored-query";
 import type {
@@ -28,8 +28,9 @@ import type {
 import { ToolError } from "../core/registry";
 import { PREVIEW_LIMIT } from "../core/summarise";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
-import { PAGE_ERROR } from "../core/tools/common";
+import { PAGE_ERROR, pageErrorView } from "../core/tools/common";
 import { guardReasonText } from "../core/tools/sql";
+import { chartWithColumns, mapWithCamera } from "./view-state";
 
 function toHostNode(node: BeaconNode | null): HostNode | null {
     if (!node) {
@@ -250,6 +251,22 @@ function mappedActiveBlock(workspace: QueryWorkspace, blockId: string): BuilderB
     return result;
 }
 
+// The page must show the view, take a view write, and hold the block as its active block.
+function viewTarget(
+    view: "chart" | "map",
+    blockId: string
+): { workspace: QueryWorkspace; apply: NonNullable<ActivePage["applyView"]> } {
+    const active = getActivePage();
+    const workspace = pageWorkspace();
+    if (!active || active.page !== view || !active.applyView || !workspace) {
+        throw new ToolError(pageErrorView(view));
+    }
+    if (workspace.activeBlockId !== blockId) {
+        throw new ToolError(pageErrorView(view));
+    }
+    return { workspace, apply: active.applyView };
+}
+
 const VIEW_PATHS = {
     map: "/visualisations/map-viewer",
     table: "/visualisations/table-explorer",
@@ -400,6 +417,14 @@ export const studioBuilder: BuilderHost = {
     },
     async openView(view) {
         await goto(resolve(VIEW_PATHS[view]));
+    },
+    setChart(blockId, columns) {
+        const { workspace, apply } = viewTarget("chart", blockId);
+        apply(blockId, chartWithColumns(workspace.activeBlock?.view?.chart, columns));
+    },
+    setMapCamera(blockId, camera) {
+        const { workspace, apply } = viewTarget("map", blockId);
+        apply(blockId, mapWithCamera(workspace.activeBlock?.view?.map, camera));
     },
     async countRows(blockId, signal) {
         const workspace = requireWorkspace();

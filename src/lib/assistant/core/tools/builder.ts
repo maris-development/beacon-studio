@@ -376,7 +376,7 @@ export function toolsForPage(
         tools.push(...columnValuesTools(host, cache));
     }
     if (builder.page()) {
-        tools.push(...viewTools(builder));
+        tools.push(...viewTools(builder, cache));
     }
     if (builder.page() !== "workbench") {
         return tools;

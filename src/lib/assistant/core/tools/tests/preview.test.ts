@@ -77,7 +77,9 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
             }
             return Promise.resolve(RESULT);
         },
-        openView: async () => {}
+        openView: async () => {},
+        setChart: () => {},
+        setMapCamera: () => {}
     };
     return { builder, previews };
 }

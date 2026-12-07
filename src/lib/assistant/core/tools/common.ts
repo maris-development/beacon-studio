@@ -5,6 +5,10 @@ import type { JsonSchema } from "../validate";
 
 export const PAGE_ERROR = "Open the Data Explorer (/queries/workbench) to change the query.";
 
+export function pageErrorView(view: "chart" | "map"): string {
+    return `Open the ${view} view first: call show_view.`;
+}
+
 export const INCOMPLETE_ERROR =
     "The query is not complete. Select a table and at least one column.";
 

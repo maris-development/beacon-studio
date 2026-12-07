@@ -110,7 +110,9 @@ function makeBuilder(
         requireFilter: () => false,
         runReason: () => null,
         preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false }),
-        openView: async () => {}
+        openView: async () => {},
+        setChart: () => {},
+        setMapCamera: () => {}
     };
     return { builder, writes, counts, builderBlockCalls: () => builderBlockCalls };
 }
@@ -596,7 +598,8 @@ describe("builder tools", () => {
             "search_columns",
             "list_datasets",
             "list_functions",
-            "show_view"
+            "show_view",
+            "set_map_view"
         ]);
     });
 

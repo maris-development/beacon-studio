@@ -56,7 +56,9 @@ function makeBuilder(
         requireFilter: () => requireFilter,
         runReason: () => null,
         preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false }),
-        openView: async () => {}
+        openView: async () => {},
+        setChart: () => {},
+        setMapCamera: () => {}
     };
     return { builder, writes, adds };
 }
