@@ -44,7 +44,8 @@
         "item": {
             "count": "the row count and column names",
             "statistics": "column min, max and null count",
-            "rows": "up to 20 rows"
+            "rows": "up to 20 rows",
+            "columnValues": "the column min, max, null count and its 20 most common values"
         },
         "settings": "Change what the model gets",
         "approve": "Approve",

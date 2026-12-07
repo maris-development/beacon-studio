@@ -44,7 +44,8 @@
         "item": {
             "count": "il numero di righe e i nomi delle colonne",
             "statistics": "minimo, massimo e numero di nulli della colonna",
-            "rows": "fino a 20 righe"
+            "rows": "fino a 20 righe",
+            "columnValues": "minimo, massimo, numero di nulli e i 20 valori più frequenti della colonna"
         },
         "settings": "Cambia cosa riceve il modello",
         "approve": "Approva",

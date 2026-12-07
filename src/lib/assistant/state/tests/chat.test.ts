@@ -577,6 +577,26 @@ describe("AssistantChat with tools", () => {
             expect(chat.waitingApproval).toBe(false);
         });
 
+        it("denies a second approval on a waiting row", async () => {
+            let second: boolean | null = null;
+            const toolkit: Toolkit = {
+                definitions: [DEFINITION],
+                run: async (_call, _signal, approve) => {
+                    const first = approve(REQUEST);
+                    second = await approve(REQUEST);
+                    const answer = await first;
+                    return { ok: answer, content: "{}" };
+                }
+            };
+            const chat = approvalChat([], toolkit);
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(second).toBe(false));
+            expect(chat.messages[1].tools[0].approval?.state).toBe("waiting");
+            chat.answerApproval(chat.messages[1].tools[0].id, true);
+            await turn;
+            expect(chat.messages[1].tools[0].state).toBe("done");
+        });
+
         it("ignores a second answer", async () => {
             const chat = approvalChat();
             const turn = chat.send("q");

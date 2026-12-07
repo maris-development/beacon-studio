@@ -1,6 +1,7 @@
 <script lang="ts">
     import Button from "@/components/buttons/Button.svelte";
     import { assistantT } from "../i18n";
+    import { approvalItems } from "./approval-items";
     import { assistantChat, type ToolRow } from "../state/chat.svelte";
     import { assistantConfig } from "../state/config";
     import { assistantWindow } from "../state/window";
@@ -17,28 +18,30 @@
         }
     });
 
-    const items = $derived.by(() => {
-        const permissions = $assistantConfig.permissions;
-        const list: string[] = [];
-        if (permissions.count) {
-            list.push($assistantT("approval.item.count"));
-        }
-        if (permissions.statistics) {
-            list.push($assistantT("approval.item.statistics"));
-        }
-        if (permissions.rows) {
-            list.push($assistantT("approval.item.rows"));
-        }
-        return list.join(", ");
-    });
+    const items = $derived(
+        approvalItems(approval.request.kind, $assistantConfig.permissions)
+            .map((key) => $assistantT(key))
+            .join(", ")
+    );
+
+    const title = $derived(
+        $assistantT(
+            approval.request.kind === "preview"
+                ? "approval.title.preview"
+                : "approval.title.columnValues"
+        )
+    );
 
     function openSettings() {
         assistantWindow.update((state) => ({ ...state, view: "settings" }));
     }
 </script>
 
-<div class="approval" data-state={approval.state}>
-    <p class="title">{$assistantT(`approval.title.${approval.request.kind}`)}</p>
+<div class="approval" role="group" aria-label={title} data-state={approval.state}>
+    <p class="title">{title}</p>
+    <span class="sr-only" aria-live="polite">
+        {#if approval.state === "waiting"}{title}{/if}
+    </span>
     <p class="node">{$assistantT("approval.node", { node: approval.request.node })}</p>
     {#each approval.request.statements as statement, index (index)}
         <pre class="statement">{statement}</pre>
@@ -49,9 +52,7 @@
             <pre class="statement">{approval.request.json}</pre>
         </details>
     {/if}
-    {#if items !== ""}
-        <p class="sends">{$assistantT("approval.sends", { host, items })}</p>
-    {/if}
+    <p class="sends">{$assistantT("approval.sends", { host, items })}</p>
     <button type="button" class="settings-link" onclick={openSettings}>
         {$assistantT("approval.settings")}
     </button>
@@ -81,6 +82,7 @@
 
 <style lang="scss">
     .approval {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 0.375rem;
@@ -98,6 +100,15 @@
         p {
             margin: 0;
         }
+    }
+
+    .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 
     .title {

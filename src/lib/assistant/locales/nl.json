@@ -44,7 +44,8 @@
         "item": {
             "count": "het aantal rijen en de kolomnamen",
             "statistics": "minimum, maximum en aantal nulls van de kolom",
-            "rows": "maximaal 20 rijen"
+            "rows": "maximaal 20 rijen",
+            "columnValues": "het minimum, maximum, het aantal nulls en de 20 meest voorkomende waarden van de kolom"
         },
         "settings": "Wijzig wat het model krijgt",
         "approve": "Goedkeuren",

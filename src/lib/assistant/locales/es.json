@@ -44,7 +44,8 @@
         "item": {
             "count": "el número de filas y los nombres de columna",
             "statistics": "mínimo, máximo y número de nulos de la columna",
-            "rows": "hasta 20 filas"
+            "rows": "hasta 20 filas",
+            "columnValues": "el mínimo, el máximo, el número de nulos y los 20 valores más frecuentes de la columna"
         },
         "settings": "Cambiar lo que recibe el modelo",
         "approve": "Aprobar",

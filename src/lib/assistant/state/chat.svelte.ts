@@ -260,7 +260,7 @@ export class AssistantChat {
         request: ApprovalRequest
     ): Promise<boolean> {
         const row = reply.tools.find((item) => item.id === rowId);
-        if (!row || this.stopped) {
+        if (!row || this.stopped || this.waiters[rowId]) {
             return Promise.resolve(false);
         }
         row.approval = { request, state: "waiting" };
