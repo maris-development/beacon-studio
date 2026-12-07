@@ -3,6 +3,8 @@ import { dataTypeToString } from "@/beacon-api/data-type";
 export interface ColumnInfo {
     name: string;
     type: string;
+    /** The raw `data_type` of the schema field. */
+    dataType: unknown;
     nullable: boolean;
     description: string | null;
 }
@@ -42,6 +44,7 @@ export function parseTableSchema(raw: unknown): TableSchemaInfo {
         columns.push({
             name: field.name,
             type: dataTypeToString(field.data_type),
+            dataType: field.data_type,
             nullable: field.nullable !== false,
             description: descriptionOf(field.metadata)
         });

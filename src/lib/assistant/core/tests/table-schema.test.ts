@@ -23,8 +23,20 @@ describe("parseTableSchema", () => {
         expect(parseTableSchema(raw)).toEqual({
             description: null,
             columns: [
-                { name: "TEMP", type: "Float64", nullable: true, description: "Sea temperature" },
-                { name: "TIME", type: "Timestamp(Millisecond)", nullable: false, description: null }
+                {
+                    name: "TEMP",
+                    type: "Float64",
+                    dataType: "Float64",
+                    nullable: true,
+                    description: "Sea temperature"
+                },
+                {
+                    name: "TIME",
+                    type: "Timestamp(Millisecond)",
+                    dataType: { Timestamp: ["Millisecond", null] },
+                    nullable: false,
+                    description: null
+                }
             ]
         });
     });
