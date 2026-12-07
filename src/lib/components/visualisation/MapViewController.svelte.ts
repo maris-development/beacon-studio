@@ -335,9 +335,8 @@ export class MapViewController {
         this.paletteReverse = view?.paletteReverse === true;
         this.rgbTable = getRgbTable(this.palette);
 
-        // The layer of the block before this one painted another column. Clear the
-        // mark, so the next `showDataColumn` builds a new layer.
-        this.renderedColumn = undefined;
+        // The table and the layer belong to the block before this one.
+        this.clearLayer();
 
         this.camera = view?.camera ?? null;
         this.pendingCamera = view?.camera ?? null;
