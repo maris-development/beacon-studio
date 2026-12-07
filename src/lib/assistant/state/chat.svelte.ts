@@ -7,7 +7,7 @@ import { MetadataCache } from "../core/metadata-cache";
 import { createProvider, type Provider } from "../core/provider";
 import { runToolCall, toolDefinitions } from "../core/registry";
 import { answerLanguageOf, systemPrompt } from "../core/system-prompt";
-import { metadataTools } from "../core/tools/metadata";
+import { toolsForPage } from "../core/tools/builder";
 import {
     ProviderError,
     type ChatMessage,
@@ -15,7 +15,7 @@ import {
     type ToolDefinition,
     type ToolOutcome
 } from "../core/types";
-import { studioHost } from "../host/studio-host";
+import { activePageId, studioBuilder, studioHost } from "../host/studio-host";
 import type { AssistantMessageKey } from "../i18n";
 import { assistantConfig } from "./config";
 import { getToken } from "./key-store";
@@ -327,26 +327,25 @@ function currentSystemPrompt(): string {
     return systemPrompt({
         appName: BRAND.name,
         answerLanguage: answerLanguageOf(ownLanguage, locale),
-        node: studioHost.node()
+        node: studioHost.node(),
+        page: activePageId()
     });
 }
 
-let studioToolkit: Toolkit | null = null;
-
 // One cache for each page load. It keys every entry by the node URL.
+const metadataCache = new MetadataCache(studioHost);
+
+// The tools follow the page, so each user message gets a new toolkit.
 function makeToolkit(): Toolkit {
-    if (!studioToolkit) {
-        const entries = metadataTools(studioHost, new MetadataCache(studioHost));
-        studioToolkit = {
-            definitions: toolDefinitions(entries),
-            run: (call, signal) =>
-                runToolCall(entries, call, {
-                    permissions: get(assistantConfig).permissions,
-                    signal
-                })
-        };
-    }
-    return studioToolkit;
+    const entries = toolsForPage(studioHost, studioBuilder, metadataCache);
+    return {
+        definitions: toolDefinitions(entries),
+        run: (call, signal) =>
+            runToolCall(entries, call, {
+                permissions: get(assistantConfig).permissions,
+                signal
+            })
+    };
 }
 
 export const assistantChat = new AssistantChat({

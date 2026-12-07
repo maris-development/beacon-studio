@@ -455,4 +455,24 @@ describe("AssistantChat with tools", () => {
         await chat.send("q2");
         expect(requests[1].messages.map((m) => m.content)).toEqual(["SYS", "q2"]);
     });
+
+    it("asks the toolkit at each user message", async () => {
+        let asked = 0;
+        const requests: ChatRequest[] = [];
+        const chat = new AssistantChat({
+            makeProvider: () => queued([done("a1"), done("a2")], requests),
+            systemPrompt: () => "SYS",
+            toolkit: () => {
+                asked += 1;
+                return {
+                    definitions: [{ ...DEFINITION, name: `tool_${asked}` }],
+                    run: async () => ({ ok: true, content: "{}" })
+                };
+            }
+        });
+        await chat.send("q1");
+        await chat.send("q2");
+        expect(asked).toBe(2);
+        expect(requests[1].tools?.map((tool) => tool.name)).toEqual(["tool_2"]);
+    });
 });
