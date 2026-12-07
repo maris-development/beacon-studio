@@ -371,6 +371,61 @@ describe("studioHost.functions", () => {
     });
 });
 
+describe("studioHost.runSql", () => {
+    const requireFilters = getSettings().requireQueryFilters;
+    const NODE = { name: "IHM", url: "https://ihm.test" };
+
+    beforeEach(() => {
+        for (const node of getNodes()) removeNode(node.id);
+        fake.requests.length = 0;
+        fake.rows = [{ x: 1 }, { x: 2 }];
+        fake.answer = null;
+        setSetting("requireQueryFilters", true);
+    });
+
+    afterEach(() => {
+        fake.rows = null;
+        setSetting("requireQueryFilters", requireFilters);
+    });
+
+    it("runs SQL on the node through the guard", async () => {
+        addStudioNode();
+
+        const result = await studioHost.runSql(NODE, "SELECT x FROM t", live());
+
+        expect(fake.requests.map((request) => [request.url, request.sql])).toEqual([
+            ["https://ihm.test", "SELECT x FROM t"]
+        ]);
+        expect(result).toEqual({ columns: ["x"], rows: [{ x: 1 }, { x: 2 }], truncated: false });
+    });
+
+    it("refuses SQL that the guard refuses", async () => {
+        addStudioNode();
+
+        await expect(studioHost.runSql(NODE, "DROP TABLE t", live())).rejects.toThrow(
+            "Studio refused the SQL:"
+        );
+        expect(fake.requests).toEqual([]);
+    });
+
+    it("stops on a user stop", async () => {
+        addStudioNode();
+        fake.answer = () => new Promise<never>(() => {});
+        const controller = new AbortController();
+
+        const pending = studioHost.runSql(NODE, "SELECT x FROM t", controller.signal);
+        const checked = expect(pending).rejects.toThrow(new ToolError("The query stopped."));
+        controller.abort();
+        await checked;
+    });
+
+    it("refuses a node that left Studio", async () => {
+        await expect(studioHost.runSql(NODE, "SELECT x FROM t", live())).rejects.toThrow(
+            new ToolError("The node is no longer in Studio.")
+        );
+    });
+});
+
 describe("studioBuilder.countRows", () => {
     const requireFilters = getSettings().requireQueryFilters;
 
@@ -674,6 +729,7 @@ describe("studioBuilder preview", () => {
             ...FILTERED,
             selectedFields: [{ name: "x", type: "Float64", selected_filters: [] }]
         });
+        expect(studioBuilder.runReason(block.id)).not.toBeNull();
 
         await expect(studioBuilder.preview(block.id, live())).rejects.toThrow(
             new ToolError(studioBuilder.runReason(block.id)!)

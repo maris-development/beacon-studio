@@ -253,6 +253,7 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
 - `QueryBuilder` follows a table from another writer in an `$effect.pre`. A plain `$effect` runs after the parameter block effects, which then emit the old table with the new columns.
 - The model never runs a query of a block and never calls `queryStore.ensure`. The user clicks Run.
 - `count_rows` is the one exception: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows" (off by default). It skips the query store, the OPFS cache and the history, and has a 30 s limit.
+- `get_column_values` is the other exception: two read-only statements through `StudioHost.runSql` (`readOnlyPreview`, `requireFilter: false`, 30 s), after one user approval. It exists only with the permission "statistics", on every page.
 - The assistant calls use `makeBeaconClient`, so they send the node token. Beacon gives write rights only to the super-user Basic login, never to a bearer token, so these calls can only read.
 
 ## Persisted Data and Migrations (Important)

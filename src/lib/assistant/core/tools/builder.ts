@@ -18,8 +18,8 @@ import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../registry";
 import type { ColumnInfo } from "../table-schema";
 import type { AssistantPermissions } from "../types";
-import { INCOMPLETE_ERROR, requireWorkbench, strictObject } from "./common";
-import { metadataTools, resolveTable } from "./metadata";
+import { INCOMPLETE_ERROR, requireWorkbench, resolveColumn, strictObject } from "./common";
+import { columnValuesTools, metadataTools, resolveTable } from "./metadata";
 import { previewTools } from "./preview";
 import { sqlTools } from "./sql";
 
@@ -120,23 +120,6 @@ async function tableTarget(builder: BuilderHost): Promise<Target> {
         throw new ToolError("No table is selected. Call set_table first.");
     }
     return { block, node, draft: block.draft };
-}
-
-function resolveColumn(columns: ColumnInfo[], table: string, name: string): ColumnInfo {
-    let found = columns.find((column) => column.name === name);
-    if (!found) {
-        const lower = name.toLowerCase();
-        const matches = columns.filter((column) => column.name.toLowerCase() === lower);
-        if (matches.length === 1) {
-            found = matches[0];
-        }
-    }
-    if (!found) {
-        throw new ToolError(
-            `Unknown column "${name}" in table "${table}". Call describe_table to see the columns.`
-        );
-    }
-    return found;
 }
 
 async function columnsOf(cache: MetadataCache, target: Target): Promise<ColumnInfo[]> {
@@ -388,6 +371,9 @@ export function toolsForPage(
     permissions: AssistantPermissions
 ): ToolEntry[] {
     const tools = metadataTools(host, cache);
+    if (permissions.statistics) {
+        tools.push(...columnValuesTools(host, cache));
+    }
     if (builder.page() !== "workbench") {
         return tools;
     }

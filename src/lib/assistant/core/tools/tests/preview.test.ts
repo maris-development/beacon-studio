@@ -195,7 +195,8 @@ describe("preview_query", () => {
             tables: async () => [],
             tableSchema: async () => ({}),
             datasets: async () => [],
-            functions: async () => []
+            functions: async () => [],
+            runSql: async () => ({ columns: [], rows: [], truncated: false })
         } as StudioHost;
         const names = (page: PageId) =>
             toolsForPage(

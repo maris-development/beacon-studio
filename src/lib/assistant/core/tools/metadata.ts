@@ -1,9 +1,12 @@
 import { fnSignature } from "@/sql/completion";
+import { quoteIdent } from "@/sql/identifiers";
 import type { HostNode, StudioHost } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
-import { ToolError, type ToolEntry } from "../registry";
+import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../registry";
+import { modelRows } from "../summarise";
 import type { ColumnInfo } from "../table-schema";
 import type { JsonSchema } from "../validate";
+import { resolveColumn } from "./common";
 
 const TABLE_PAGE = 50;
 const COLUMN_PAGE = 60;
@@ -312,4 +315,65 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
     };
 
     return [listTables, describeTable, searchColumns, listDatasets, listFunctions];
+}
+
+const TOP_VALUES = 20;
+
+function statementsFor(table: string, column: string): string[] {
+    const t = quoteIdent(table);
+    const c = quoteIdent(column);
+    return [
+        `SELECT MIN(${c}) AS min, MAX(${c}) AS max, COUNT(*) - COUNT(${c}) AS nulls, COUNT(DISTINCT ${c}) AS distinct_count FROM ${t}`,
+        `SELECT ${c} AS value, COUNT(*) AS count FROM ${t} GROUP BY ${c} ORDER BY count DESC LIMIT ${TOP_VALUES}`
+    ];
+}
+
+/** The tool that reads the value statistics of one column after the user approves. */
+export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolEntry[] {
+    const getColumnValues: ToolEntry = {
+        name: "get_column_values",
+        description:
+            "Read the min, max, null count and the 20 most common values of one column. The user must approve each run. Only with column statistics allowed.",
+        parameters: strictObject({
+            table_name: { type: "string", minLength: 1 },
+            column: { type: "string", minLength: 1 }
+        }),
+        readOnly: true,
+        async run(args, ctx) {
+            // The user can turn the permission off during a turn.
+            if (!ctx.permissions.statistics) {
+                throw new ToolError("Column statistics are off in the assistant settings.");
+            }
+            const node = requireNode(host);
+            const table = resolveTable(await cache.tables(node), String(args.table_name));
+            const schema = await cache.schema(node, table);
+            const column = resolveColumn(schema.columns, table, String(args.column));
+            const statements = statementsFor(table, column.name);
+            const request: ApprovalRequest = {
+                kind: "columnValues",
+                node: node.name,
+                statements,
+                json: null
+            };
+            if (!(await ctx.approve(request))) {
+                throw new ToolError(DENIED_ERROR);
+            }
+            const stats = await host.runSql(node, statements[0], ctx.signal);
+            const top = await host.runSql(node, statements[1], ctx.signal);
+            const summary = modelRows(stats.rows, 1)[0] ?? {};
+            return {
+                table,
+                column: column.name,
+                min: summary.min ?? null,
+                max: summary.max ?? null,
+                nulls: summary.nulls ?? null,
+                distinct_count: summary.distinct_count ?? null,
+                values: modelRows(top.rows, TOP_VALUES).map((row) => ({
+                    value: row.value,
+                    count: row.count
+                }))
+            };
+        }
+    };
+    return [getColumnValues];
 }

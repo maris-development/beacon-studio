@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { DatasetRow, HostNode, StudioHost } from "../../host-api";
+import { readOnlyReason } from "@/sql/guard";
+import type { BuilderHost, DatasetRow, HostNode, PreviewRows, StudioHost } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { runToolCall, type ToolContext } from "../../registry";
+import { DENIED_ERROR, runToolCall, type ApprovalRequest, type ToolContext } from "../../registry";
+import { CELL_LIMIT } from "../../summarise";
 import type { AssistantPermissions } from "../../types";
-import { metadataTools } from "../metadata";
+import { toolsForPage } from "../builder";
+import { columnValuesTools, metadataTools } from "../metadata";
 
 const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
 
 interface FakeOptions {
+    sql?: (sql: string) => PreviewRows;
     node?: HostNode | null;
     tables?: string[];
     comments?: Record<string, string>;
@@ -19,6 +23,7 @@ interface FakeOptions {
 function makeHost(options: FakeOptions) {
     const datasetCalls: { pattern: string | null; limit: number }[] = [];
     const schemaCalls: string[] = [];
+    const sqlCalls: string[] = [];
     const host: StudioHost = {
         node: () => {
             if (options.node === undefined) {
@@ -59,9 +64,16 @@ function makeHost(options: FakeOptions) {
             const rows: DatasetRow[] = [{ path: "a/b.nc", format: "netcdf", size: 10 }];
             return rows;
         },
-        functions: async () => options.functions ?? []
+        functions: async () => options.functions ?? [],
+        runSql: async (_node, sql) => {
+            sqlCalls.push(sql);
+            if (!options.sql) {
+                throw new Error("no sql");
+            }
+            return options.sql(sql);
+        }
     };
-    return { host, datasetCalls, schemaCalls };
+    return { host, datasetCalls, schemaCalls, sqlCalls };
 }
 
 const ALL_ON: AssistantPermissions = {
@@ -434,5 +446,178 @@ describe("metadata tools", () => {
             expect(tool.parameters.required).toEqual(properties);
             expect(tool.readOnly).toBe(true);
         }
+    });
+});
+
+describe("get_column_values", () => {
+    const STATS: AssistantPermissions = { ...ALL_ON, statistics: true };
+    const STATS_SQL =
+        "SELECT MIN(a) AS min, MAX(a) AS max, COUNT(*) - COUNT(a) AS nulls, COUNT(DISTINCT a) AS distinct_count FROM t";
+    const TOP_SQL =
+        "SELECT a AS value, COUNT(*) AS count FROM t GROUP BY a ORDER BY count DESC LIMIT 20";
+
+    function answer(sql: string): PreviewRows {
+        if (sql.includes("MIN(")) {
+            return {
+                columns: ["min", "max", "nulls", "distinct_count"],
+                rows: [{ min: 1, max: 9, nulls: 2n, distinct_count: 3n }],
+                truncated: false
+            };
+        }
+        return {
+            columns: ["value", "count"],
+            rows: [
+                { value: 5, count: 4n },
+                { value: 7, count: 1n }
+            ],
+            truncated: false
+        };
+    }
+
+    function setup(extra: FakeOptions = {}) {
+        return makeHost({
+            tables: ["t"],
+            columns: { t: [{ name: "a" }, { name: "select" }] },
+            sql: answer,
+            ...extra
+        });
+    }
+
+    async function runValues(
+        host: StudioHost,
+        args: unknown,
+        approve: (request: ApprovalRequest) => Promise<boolean> = async () => true,
+        permissions = STATS
+    ) {
+        const ctx: ToolContext = { permissions, signal: new AbortController().signal, approve };
+        const outcome = await runToolCall(
+            columnValuesTools(host, new MetadataCache(host)),
+            { id: "c", name: "get_column_values", arguments: JSON.stringify(args) },
+            ctx
+        );
+        return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+    }
+
+    it("asks for approval with both statements", async () => {
+        const { host } = setup();
+        const requests: ApprovalRequest[] = [];
+        await runValues(host, { table_name: "t", column: "a" }, async (request) => {
+            requests.push(request);
+            return true;
+        });
+        expect(requests).toEqual([
+            { kind: "columnValues", node: "IHM", statements: [STATS_SQL, TOP_SQL], json: null }
+        ]);
+    });
+
+    it("quotes a column name that is a write word", async () => {
+        const { host } = setup();
+        const requests: ApprovalRequest[] = [];
+        await runValues(host, { table_name: "t", column: "select" }, async (request) => {
+            requests.push(request);
+            return true;
+        });
+        const statements = requests[0].statements;
+        expect(statements[0]).toContain('MIN("select")');
+        expect(statements[1]).toContain('SELECT "select" AS value');
+        expect(statements[1]).toContain('GROUP BY "select"');
+        for (const statement of statements) {
+            expect(readOnlyReason(statement)).toBeNull();
+        }
+    });
+
+    it("refuses an unknown column", async () => {
+        const { host, sqlCalls } = setup();
+        let asked = 0;
+        const result = await runValues(host, { table_name: "t", column: "zzz" }, async () => {
+            asked += 1;
+            return true;
+        });
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe(
+            'Unknown column "zzz" in table "t". Call describe_table to see the columns.'
+        );
+        expect(asked).toBe(0);
+        expect(sqlCalls).toEqual([]);
+    });
+
+    it("returns min, max, nulls and the top values", async () => {
+        const { host, sqlCalls } = setup();
+        const result = await runValues(host, { table_name: "t", column: "a" });
+        expect(result.ok).toBe(true);
+        expect(result.body).toEqual({
+            table: "t",
+            column: "a",
+            min: 1,
+            max: 9,
+            nulls: 2,
+            distinct_count: 3,
+            values: [
+                { value: 5, count: 4 },
+                { value: 7, count: 1 }
+            ]
+        });
+        expect(sqlCalls).toEqual([STATS_SQL, TOP_SQL]);
+    });
+
+    it("cuts long values", async () => {
+        const long = "x".repeat(CELL_LIMIT + 50);
+        const { host } = setup({
+            sql: (sql) => {
+                if (sql.includes("MIN(")) {
+                    return {
+                        columns: [],
+                        rows: [{ min: long, max: long, nulls: 0n, distinct_count: 1n }],
+                        truncated: false
+                    };
+                }
+                return { columns: [], rows: [{ value: long, count: 1n }], truncated: false };
+            }
+        });
+        const result = await runValues(host, { table_name: "t", column: "a" });
+        expect(result.body.min).toBe("x".repeat(CELL_LIMIT) + "…");
+        expect(result.body.values[0].value).toBe("x".repeat(CELL_LIMIT) + "…");
+    });
+
+    it("runs nothing after a deny", async () => {
+        const { host, sqlCalls } = setup();
+        const result = await runValues(host, { table_name: "t", column: "a" }, async () => false);
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe(DENIED_ERROR);
+        expect(sqlCalls).toEqual([]);
+    });
+
+    it("refuses a run when the permission went off", async () => {
+        const { host, sqlCalls } = setup();
+        const result = await runValues(host, { table_name: "t", column: "a" }, undefined, ALL_ON);
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toBe("Column statistics are off in the assistant settings.");
+        expect(sqlCalls).toEqual([]);
+    });
+
+    it("offers get_column_values only with the statistics permission", () => {
+        const { host } = setup();
+        const cache = new MetadataCache(host);
+        const names = (page: string | null, permissions: AssistantPermissions) =>
+            toolsForPage(
+                host,
+                { page: () => page } as unknown as BuilderHost,
+                cache,
+                permissions
+            ).map((tool) => tool.name);
+        for (const page of ["workbench", "map", "table", "chart", null]) {
+            expect(names(page, ALL_ON)).not.toContain("get_column_values");
+            expect(names(page, STATS)).toContain("get_column_values");
+        }
+        const tool = toolsForPage(
+            host,
+            { page: () => "map" } as unknown as BuilderHost,
+            cache,
+            STATS
+        ).find((entry) => entry.name === "get_column_values");
+        expect(tool?.readOnly).toBe(true);
+        expect(tool?.description).toBe(
+            "Read the min, max, null count and the 20 most common values of one column. The user must approve each run. Only with column statistics allowed."
+        );
     });
 });

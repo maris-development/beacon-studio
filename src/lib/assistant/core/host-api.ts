@@ -23,6 +23,8 @@ export interface StudioHost {
         node: HostNode,
         options: { pattern: string | null; limit: number }
     ): Promise<DatasetRow[]>;
+    /** Runs one read-only SQL statement on the node: 30 seconds at most. Throws `ToolError` on a refusal, a timeout or a stop. */
+    runSql(node: HostNode, sql: string, signal: AbortSignal): Promise<PreviewRows>;
 }
 
 export type PageId = "workbench" | "map" | "table" | "chart";

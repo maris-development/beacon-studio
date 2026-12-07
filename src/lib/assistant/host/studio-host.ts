@@ -45,7 +45,9 @@ function toSql(compiled: CompiledQuery): string {
     }
 }
 
-function stoppedError(timedOut: boolean, subject: "count" | "preview"): ToolError {
+type Subject = "count" | "preview" | "query";
+
+function stoppedError(timedOut: boolean, subject: Subject): ToolError {
     if (timedOut) {
         return new ToolError(`The ${subject} took longer than 30 seconds.`);
     }
@@ -89,6 +91,39 @@ function timedSignal(stop: AbortSignal, ms: number): TimedSignal {
             stop.removeEventListener("abort", forward);
         }
     };
+}
+
+// One wrapper for every timed request: the node checks, the time limit and the error mapping.
+async function runTimed<T>(
+    node: HostNode | null,
+    subject: Subject,
+    stop: AbortSignal,
+    work: (client: ReturnType<typeof makeBeaconClient>, limit: TimedSignal) => Promise<T>
+): Promise<T> {
+    if (!node) {
+        throw new ToolError("No Beacon node is selected. Ask the user to select a node in Studio.");
+    }
+    const stored = findByUrl(node.url);
+    if (!stored) {
+        throw new ToolError("The node is no longer in Studio.");
+    }
+    const limit = timedSignal(stop, TIMEOUT_MS);
+    try {
+        return await work(makeBeaconClient(stored), limit);
+    } catch (error) {
+        if (error instanceof ToolError) {
+            throw error;
+        }
+        if (limit.signal.aborted) {
+            throw stoppedError(limit.timedOut(), subject);
+        }
+        if (error instanceof Error) {
+            throw new ToolError(error.message);
+        }
+        throw new ToolError(`The ${subject} failed.`);
+    } finally {
+        limit.done();
+    }
 }
 
 // Arrow gives an Int64 as a bigint. A node can also send a number or a numeric string.
@@ -271,25 +306,13 @@ export const studioBuilder: BuilderHost = {
         if (reason) {
             throw new ToolError(reason);
         }
-        const node = workspace.activeNode;
-        if (!node) {
-            throw new ToolError(
-                "No Beacon node is selected. Ask the user to select a node in Studio."
-            );
-        }
-        const stored = findByUrl(node.url);
-        if (!stored) {
-            throw new ToolError("The node is no longer in Studio.");
-        }
         const compiled = block.compiled;
         const sql = sqlTextOf(block);
         const isSql = queryModeOf(block) === "sql";
         if (!isSql && !compiled) {
             throw new ToolError(INCOMPLETE_ERROR);
         }
-        const limit = timedSignal(signal, TIMEOUT_MS);
-        try {
-            const client = makeBeaconClient(stored);
+        return runTimed(workspace.activeNode, "preview", signal, async (client, limit) => {
             let result: PreviewResult;
             if (isSql) {
                 const guarded = await readOnlyPreview(client, sql, {
@@ -319,20 +342,7 @@ export const studioBuilder: BuilderHost = {
                 rows: result.rows.slice(0, PREVIEW_LIMIT),
                 truncated: result.truncated || result.rows.length > PREVIEW_LIMIT
             };
-        } catch (error) {
-            if (error instanceof ToolError) {
-                throw error;
-            }
-            if (limit.signal.aborted) {
-                throw stoppedError(limit.timedOut(), "preview");
-            }
-            if (error instanceof Error) {
-                throw new ToolError(error.message);
-            }
-            throw new ToolError("The preview failed.");
-        } finally {
-            limit.done();
-        }
+        });
     },
     async countRows(blockId, signal) {
         const workspace = requireWorkspace();
@@ -343,48 +353,28 @@ export const studioBuilder: BuilderHost = {
         if (!compiled) {
             throw new ToolError(INCOMPLETE_ERROR);
         }
-        const node = workspace.activeNode;
-        if (!node) {
-            throw new ToolError(
-                "No Beacon node is selected. Ask the user to select a node in Studio."
-            );
-        }
-        const stored = findByUrl(node.url);
-        if (!stored) {
-            throw new ToolError("The node is no longer in Studio.");
-        }
         const sql = `SELECT COUNT(*) AS count FROM (${toSql(compiled).replace(/;\s*$/, "")}) AS q`;
-        const limit = timedSignal(signal, TIMEOUT_MS);
         const started = performance.now();
-        let rows: Record<string, unknown>[];
-        try {
-            const result = await readOnlyPreview(makeBeaconClient(stored), sql, {
-                signal: limit.signal,
-                requireFilter: getSettings().requireQueryFilters
-            });
-            if (result.kind === "refused") {
-                throw new ToolError(
-                    `Studio refused the count SQL: ${guardReasonText(result.reason)}.`
-                );
+        const rows = await runTimed(
+            workspace.activeNode,
+            "count",
+            signal,
+            async (client, limit) => {
+                const result = await readOnlyPreview(client, sql, {
+                    signal: limit.signal,
+                    requireFilter: getSettings().requireQueryFilters
+                });
+                if (result.kind === "refused") {
+                    throw new ToolError(
+                        `Studio refused the count SQL: ${guardReasonText(result.reason)}.`
+                    );
+                }
+                if (result.value.cancelled) {
+                    throw stoppedError(limit.timedOut(), "count");
+                }
+                return result.value.rows;
             }
-            if (result.value.cancelled) {
-                throw stoppedError(limit.timedOut(), "count");
-            }
-            rows = result.value.rows;
-        } catch (error) {
-            if (error instanceof ToolError) {
-                throw error;
-            }
-            if (limit.signal.aborted) {
-                throw stoppedError(limit.timedOut(), "count");
-            }
-            if (error instanceof Error) {
-                throw new ToolError(error.message);
-            }
-            throw new ToolError("The count failed.");
-        } finally {
-            limit.done();
-        }
+        );
         const seconds = Math.round((performance.now() - started) / 100) / 10;
         return { count: countOf(rows[0]?.count), seconds };
     }
@@ -418,5 +408,26 @@ export const studioHost: StudioHost = {
             format: entry.format,
             size: entry.size
         }));
+    },
+    runSql(node, sql, signal) {
+        return runTimed(node, "query", signal, async (client, limit) => {
+            // The statements of the assistant name a table and a column, so no filter is needed.
+            const guarded = await readOnlyPreview(client, sql, {
+                signal: limit.signal,
+                requireFilter: false
+            });
+            if (guarded.kind === "refused") {
+                throw new ToolError(`Studio refused the SQL: ${guardReasonText(guarded.reason)}.`);
+            }
+            const result = guarded.value;
+            if (result.cancelled) {
+                throw stoppedError(limit.timedOut(), "query");
+            }
+            return {
+                columns: result.columns,
+                rows: result.rows.slice(0, PREVIEW_LIMIT),
+                truncated: result.truncated || result.rows.length > PREVIEW_LIMIT
+            };
+        });
     }
 };

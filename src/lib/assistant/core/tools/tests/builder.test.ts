@@ -31,7 +31,8 @@ const host: StudioHost = {
         metadata: {}
     }),
     datasets: async () => [],
-    functions: async () => []
+    functions: async () => [],
+    runSql: async () => ({ columns: [], rows: [], truncated: false })
 };
 
 const PERMISSIONS: AssistantPermissions = {
