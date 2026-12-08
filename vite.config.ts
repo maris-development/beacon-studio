@@ -53,16 +53,21 @@ function buildInfo() {
     };
 }
 
+// A flag is on only when its value is "on", in any case, with or without spaces.
+function envFlag(name: string): boolean {
+    return (process.env[name] ?? "").trim().toLowerCase() === "on";
+}
+
 // A self-hosted build sends nothing. Set STUDIO_TELEMETRY=on to send usage events.
 function telemetryFlag() {
-    const enabled = (process.env.STUDIO_TELEMETRY ?? "").trim().toLowerCase() === "on";
+    const enabled = envFlag("STUDIO_TELEMETRY");
     console.log(`[beacon-studio] telemetry: ${enabled ? "on" : "off"}`);
     return { __TELEMETRY__: JSON.stringify(enabled) };
 }
 
 // A build has no assistant unless STUDIO_ASSISTANT=on.
 function assistantFlag() {
-    const enabled = (process.env.STUDIO_ASSISTANT ?? "").trim().toLowerCase() === "on";
+    const enabled = envFlag("STUDIO_ASSISTANT");
     console.log(`[beacon-studio] assistant: ${enabled ? "on" : "off"}`);
     return { __ASSISTANT__: JSON.stringify(enabled) };
 }
@@ -71,20 +76,14 @@ const ASSISTANT_PROXY_PATH = "/dev-proxy/assistant";
 
 // Dev server only. Forwards to an OpenAI-compatible host that sends no CORS headers.
 function assistantProxy(): Record<string, ProxyOptions> {
-    const assistantOn = (process.env.STUDIO_ASSISTANT ?? "").trim().toLowerCase() === "on";
     const upstream = (process.env.STUDIO_ASSISTANT_PROXY ?? "").trim();
-    if (!assistantOn || upstream === "") return {};
+    if (!envFlag("STUDIO_ASSISTANT") || upstream === "") return {};
 
     let target: URL;
     try {
         target = new URL(upstream);
     } catch {
         throw new Error(`[beacon-studio] STUDIO_ASSISTANT_PROXY is not a URL: ${upstream}`);
-    }
-    if (target.protocol !== "https:" && target.protocol !== "http:") {
-        throw new Error(
-            `[beacon-studio] STUDIO_ASSISTANT_PROXY must be http or https: ${upstream}`
-        );
     }
     console.log(`[beacon-studio] assistant dev proxy: ${ASSISTANT_PROXY_PATH} -> ${target.origin}`);
 
