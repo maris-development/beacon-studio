@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { HostNode, StudioHost } from "../../host-api";
-import { ToolError, runToolCall, type ToolContext } from "../../registry";
+import type { HostNode } from "../../host-api";
+import { ToolError } from "../../registry";
 import { nodeTools, pickNode } from "../nodes";
+import { DEV, NODE as IHM, makeHost as sharedHost, run } from "./fixtures";
 
-const IHM: HostNode = { name: "IHM", url: "https://ihm.test" };
-const DEV: HostNode = { name: "DEV", url: "https://dev.test" };
-
-function makeHost(nodes: HostNode[] = [IHM, DEV]): StudioHost {
-    return { node: () => IHM, nodes: () => nodes } as StudioHost;
+function makeHost(nodes: HostNode[] = [IHM, DEV]) {
+    return sharedHost({ nodes: () => nodes });
 }
 
 function messageOf(work: () => unknown): string {
@@ -49,24 +47,15 @@ describe("pickNode", () => {
     });
 
     it("asks for a node when there is no default", () => {
-        const host = { node: () => null, nodes: () => [] } as unknown as StudioHost;
+        const host = sharedHost({ node: () => null, nodes: () => [] });
         expect(messageOf(() => pickNode(host, null))).toContain("No Beacon node is selected");
     });
 });
 
 describe("list_nodes", () => {
     it("lists the nodes and the default", async () => {
-        const ctx = {
-            permissions: {},
-            signal: new AbortController().signal,
-            approve: async () => false
-        } as unknown as ToolContext;
-        const outcome = await runToolCall(
-            nodeTools(makeHost()),
-            { id: "c", name: "list_nodes", arguments: "{}" },
-            ctx
-        );
-        expect(JSON.parse(outcome.content)).toEqual({
+        const outcome = await run(nodeTools(makeHost()), "list_nodes");
+        expect(outcome.body).toEqual({
             default: "IHM",
             nodes: [
                 { name: "IHM", url: "https://ihm.test" },

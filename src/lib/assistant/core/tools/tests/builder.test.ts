@@ -4,13 +4,19 @@ import { makeRingSelection } from "@/geo/spatial-selection";
 import type { QueryDraft } from "@/query/draft";
 import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { runToolCall, ToolError, type ToolContext } from "../../registry";
+import { ToolError } from "../../registry";
 import type { AssistantPermissions } from "../../types";
 import { builderTools, queryReadTools, toolsForPage } from "../builder";
 import { SQL_BLOCK_ERROR } from "../common";
-
-const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
-const DEV: HostNode = { name: "DEV", url: "https://dev.test" };
+import {
+    COMPILED,
+    NODE,
+    makeBlock as sharedBlock,
+    makeBuilder as sharedBuilder,
+    makeHost,
+    permissions,
+    run as runTool
+} from "./fixtures";
 
 const COLUMNS = [
     { name: "Latitude", type: "Float64" },
@@ -20,9 +26,7 @@ const COLUMNS = [
     { name: "platform", type: { Dictionary: ["Int32", "Utf8"] } }
 ];
 
-const host: StudioHost = {
-    node: () => NODE,
-    nodes: () => [NODE, DEV],
+const host: StudioHost = makeHost({
     tables: async () => ["ctd", "argo"],
     tableSchema: async () => ({
         fields: COLUMNS.map((column) => ({
@@ -32,42 +36,20 @@ const host: StudioHost = {
             metadata: {}
         })),
         metadata: {}
-    }),
-    datasets: async () => [],
-    functions: async () => [],
-    runSql: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
-};
+    })
+});
 
-const PERMISSIONS: AssistantPermissions = {
-    descriptions: true,
-    statistics: false,
-    rows: false,
-    sql: false,
-    ownLanguage: false,
-    count: false
-};
+const PERMISSIONS = permissions();
 
-const COUNT_ON: AssistantPermissions = { ...PERMISSIONS, count: true };
+const COUNT_ON = permissions({ count: true });
 
 function emptyDraft(): QueryDraft {
     return { tableName: "", selectedFields: [], outputFormat: "arrow" };
 }
 
 function makeBlock(overrides: Partial<BuilderBlock> = {}): BuilderBlock {
-    return {
-        id: "b1",
-        name: "Query 1",
-        mode: "builder",
-        draft: emptyDraft(),
-        coordinateColumns: null,
-        compiled: null,
-        node: NODE,
-        sql: "",
-        ...overrides
-    };
+    return sharedBlock({ draft: emptyDraft(), compiled: null, ...overrides });
 }
-
-const COMPILED = { from: "ctd", select: [{ column: "TEMP" }] } as never;
 
 interface Write {
     id: string;
@@ -90,7 +72,7 @@ function makeBuilder(
     const picks: [string, string][] = [];
     let builderBlockCalls = 0;
     let added = 0;
-    const builder: BuilderHost = {
+    const builder = sharedBuilder({
         page: () => page,
         block: () => block,
         builderBlock: async () => {
@@ -129,20 +111,13 @@ function makeBuilder(
                 block = { ...block, draft };
             }
         },
-        querySql: (compiled) => `SQL of ${JSON.stringify(compiled)}`,
         countRows: (id, signal) => {
             counts.push(id);
             return countRows(id, signal);
         },
         writeSql: (_id, sql) => makeBlock({ sql }),
-        addSqlBlock: (sql) => makeBlock({ sql }),
-        requireFilter: () => false,
-        runReason: () => null,
-        preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false }),
-        openView: async () => {},
-        setChart: () => {},
-        setMapCamera: () => {}
-    };
+        addSqlBlock: (sql) => makeBlock({ sql })
+    });
     return {
         builder,
         writes,
@@ -159,17 +134,7 @@ async function run(builder: BuilderHost, name: string, args: unknown = {}) {
         ...queryReadTools(builder),
         ...builderTools(host, builder, new MetadataCache(host), COUNT_ON)
     ];
-    const ctx: ToolContext = {
-        permissions: COUNT_ON,
-        signal: new AbortController().signal,
-        approve: async () => false
-    };
-    const outcome = await runToolCall(
-        tools,
-        { id: "c", name, arguments: JSON.stringify(args) },
-        ctx
-    );
-    return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+    return runTool(tools, name, args, { permissions: COUNT_ON });
 }
 
 function field(name: string, type: unknown, filters: object[] = []) {
@@ -673,19 +638,9 @@ describe("builder tools", () => {
         const { builder, counts } = makeBuilder(makeBlock({ compiled: COMPILED }));
         // The toolkit holds count_rows, but the run reads the permissions of now.
         const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
-        const outcome = await runToolCall(
-            tools,
-            { id: "c", name: "count_rows", arguments: "{}" },
-            {
-                permissions: PERMISSIONS,
-                signal: new AbortController().signal,
-                approve: async () => false
-            }
-        );
+        const outcome = await runTool(tools, "count_rows", {}, { permissions: PERMISSIONS });
         expect(outcome.ok).toBe(false);
-        expect(JSON.parse(outcome.content).error).toBe(
-            "Counting rows is off in the assistant settings."
-        );
+        expect(outcome.body.error).toBe("Counting rows is off in the assistant settings.");
         expect(counts).toEqual([]);
     });
 

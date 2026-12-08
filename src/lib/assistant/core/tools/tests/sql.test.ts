@@ -1,32 +1,23 @@
 import { describe, expect, it } from "vitest";
-import type { BuilderBlock, BuilderHost, HostNode, PageId } from "../../host-api";
-import { runToolCall, type ToolContext } from "../../registry";
-import type { AssistantPermissions } from "../../types";
+import type { BuilderBlock, BuilderHost, PageId } from "../../host-api";
 import { guardReasonText, sqlReadTools, sqlTools } from "../sql";
+import {
+    makeBlock as sharedBlock,
+    makeBuilder as sharedBuilder,
+    permissions,
+    run as runTool
+} from "./fixtures";
 
-const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
-
-const SQL_ON: AssistantPermissions = {
-    descriptions: true,
-    statistics: false,
-    rows: false,
-    sql: true,
-    ownLanguage: false,
-    count: false
-};
+const SQL_ON = permissions({ sql: true });
 
 function makeBlock(overrides: Partial<BuilderBlock> = {}): BuilderBlock {
-    return {
-        id: "b1",
+    return sharedBlock({
         name: "Untitled (1)",
         mode: "sql",
-        draft: null,
-        coordinateColumns: null,
         compiled: null,
-        node: NODE,
         sql: "SELECT 1",
         ...overrides
-    };
+    });
 }
 
 function makeBuilder(
@@ -36,52 +27,26 @@ function makeBuilder(
 ) {
     const writes: { id: string; sql: string }[] = [];
     const adds: string[] = [];
-    const builder: BuilderHost = {
+    const builder = sharedBuilder({
         page: () => page,
         block: () => block,
-        builderBlock: async () => {
-            throw new Error("not used");
-        },
-        tableBlock: async () => {
-            throw new Error("not used");
-        },
-        pickTable: () => {
-            throw new Error("not used");
-        },
-        writeDraft: () => {},
-        querySql: () => "",
-        countRows: async () => ({ count: 0, seconds: 0 }),
         writeSql: (id, sql) => {
             writes.push({ id, sql });
-            return { ...block, sql };
+            return { ...block, sql } as BuilderBlock;
         },
         addSqlBlock: (sql) => {
             adds.push(sql);
             return makeBlock({ id: "b2", name: "Untitled (2)", sql });
         },
         requireFilter: () => requireFilter,
-        runReason: () => null,
-        preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false }),
-        openView: async () => {},
-        setChart: () => {},
-        setMapCamera: () => {}
-    };
+        querySql: () => ""
+    });
     return { builder, writes, adds };
 }
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}, permissions = SQL_ON) {
     const tools = [...sqlReadTools(builder), ...sqlTools(builder, permissions)];
-    const ctx: ToolContext = {
-        permissions,
-        signal: new AbortController().signal,
-        approve: async () => false
-    };
-    const outcome = await runToolCall(
-        tools,
-        { id: "c", name, arguments: JSON.stringify(args) },
-        ctx
-    );
-    return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+    return runTool(tools, name, args, { permissions });
 }
 
 describe("get_sql", () => {
@@ -195,19 +160,18 @@ describe("set_sql", () => {
 
     it("refuses a write when the permission goes off", async () => {
         const { builder, writes, adds } = makeBuilder(makeBlock());
-        const tools = sqlTools(builder, SQL_ON);
-        const ctx: ToolContext = {
-            permissions: { ...SQL_ON, sql: false },
-            signal: new AbortController().signal,
-            approve: async () => false
-        };
-        const outcome = await runToolCall(
-            tools,
-            { id: "c", name: "set_sql", arguments: JSON.stringify({ sql: "SELECT 2" }) },
-            ctx
+        const outcome = await runTool(
+            sqlTools(builder, SQL_ON),
+            "set_sql",
+            { sql: "SELECT 2" },
+            {
+                permissions: { ...SQL_ON, sql: false }
+            }
         );
         expect(outcome.ok).toBe(false);
-        expect(outcome.content).toContain("Writing SQL is off in the assistant settings.");
+        expect(JSON.stringify(outcome.body)).toContain(
+            "Writing SQL is off in the assistant settings."
+        );
         expect(writes).toEqual([]);
         expect(adds).toEqual([]);
     });

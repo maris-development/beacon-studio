@@ -1,20 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type {
-    BuilderBlock,
-    BuilderHost,
-    HostNode,
-    PageId,
-    StudioHost,
-    ViewId
-} from "../../host-api";
+import type { BuilderBlock, BuilderHost, PageId, StudioHost, ViewId } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { DENIED_ERROR, runToolCall, type ApprovalRequest, type ToolContext } from "../../registry";
-import type { AssistantPermissions } from "../../types";
+import { DENIED_ERROR, type ApprovalRequest } from "../../registry";
 import { INCOMPLETE_ERROR, toolsForPage } from "../builder";
 import { viewTools } from "../views";
-
-const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
-const COMPILED = { from: "ctd", select: [{ column: "TEMP" }] } as never;
+import {
+    COMPILED,
+    NODE,
+    makeBlock,
+    makeBuilder as sharedBuilder,
+    makeHost,
+    permissions,
+    run as runTool
+} from "./fixtures";
 
 const SCHEMA_CALLS = { count: 0 };
 const FIELDS: Record<string, unknown> = {
@@ -23,8 +21,7 @@ const FIELDS: Record<string, unknown> = {
     TEMP: "Float64",
     platform: "Utf8"
 };
-const HOST: StudioHost = {
-    node: () => NODE,
+const HOST: StudioHost = makeHost({
     nodes: () => [NODE],
     tables: async () => ["ctd"],
     tableSchema: async () => {
@@ -38,34 +35,10 @@ const HOST: StudioHost = {
             })),
             metadata: {}
         };
-    },
-    datasets: async () => [],
-    functions: async () => [],
-    runSql: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
-};
+    }
+});
 
-const OFF: AssistantPermissions = {
-    descriptions: true,
-    statistics: false,
-    rows: false,
-    sql: false,
-    ownLanguage: false,
-    count: false
-};
-
-function makeBlock(overrides: Partial<BuilderBlock> = {}): BuilderBlock {
-    return {
-        id: "b1",
-        name: "Query 1",
-        mode: "builder",
-        draft: null,
-        coordinateColumns: null,
-        compiled: COMPILED,
-        node: NODE,
-        sql: "",
-        ...overrides
-    };
-}
+const OFF = permissions();
 
 interface Options {
     page?: PageId | null;
@@ -80,24 +53,9 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
     const cameras: { blockId: string; camera: unknown }[] = [];
     const sequence = options.blocks ?? [block];
     let calls = 0;
-    const builder: BuilderHost = {
+    const builder = sharedBuilder({
         page: () => (options.page === undefined ? "workbench" : options.page),
         block: () => sequence[Math.min(calls++, sequence.length - 1)],
-        builderBlock: async () => {
-            throw new Error("not used");
-        },
-        tableBlock: async () => {
-            throw new Error("not used");
-        },
-        pickTable: () => {
-            throw new Error("not used");
-        },
-        writeDraft: () => {},
-        querySql: (compiled) => `SQL of ${JSON.stringify(compiled)}`,
-        countRows: async () => ({ count: 0, seconds: 0 }),
-        writeSql: () => makeBlock(),
-        addSqlBlock: () => makeBlock(),
-        requireFilter: () => false,
         runReason: () => options.reason ?? null,
         preview: async () => {
             throw new Error("not used");
@@ -111,7 +69,7 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
         setMapCamera: (blockId, camera) => {
             cameras.push({ blockId, camera });
         }
-    };
+    });
     return { builder, opened, charts, cameras };
 }
 
@@ -121,13 +79,7 @@ async function run(
     view = "map",
     cache: MetadataCache = new MetadataCache(HOST)
 ) {
-    const ctx: ToolContext = { permissions: OFF, signal: new AbortController().signal, approve };
-    const outcome = await runToolCall(
-        viewTools(builder, cache),
-        { id: "c", name: "show_view", arguments: JSON.stringify({ view }) },
-        ctx
-    );
-    return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+    return runTool(viewTools(builder, cache), "show_view", { view }, { approve });
 }
 
 describe("show_view", () => {
@@ -277,18 +229,8 @@ async function call(
     name: string,
     args: Record<string, unknown>
 ): Promise<{ ok: boolean; body: Record<string, unknown> }> {
-    const ctx: ToolContext = {
-        permissions: NO_PERMISSIONS,
-        signal: new AbortController().signal,
-        approve: async () => true
-    };
     const tools = toolsForPage(HOST, builder, new MetadataCache(HOST), OFF);
-    const outcome = await runToolCall(
-        tools,
-        { id: "c", name, arguments: JSON.stringify(args) },
-        ctx
-    );
-    return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+    return runTool(tools, name, args, { permissions: NO_PERMISSIONS, approve: async () => true });
 }
 
 function names(builder: BuilderHost): string[] {

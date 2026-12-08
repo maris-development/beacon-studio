@@ -1,29 +1,21 @@
 import { describe, expect, it } from "vitest";
-import type {
-    BuilderBlock,
-    BuilderHost,
-    HostNode,
-    PageId,
-    PreviewRows,
-    StudioHost
-} from "../../host-api";
+import type { BuilderBlock, BuilderHost, PageId, PreviewRows } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { DENIED_ERROR, runToolCall, type ApprovalRequest, type ToolContext } from "../../registry";
+import { DENIED_ERROR, type ApprovalRequest } from "../../registry";
 import type { AssistantPermissions } from "../../types";
 import { INCOMPLETE_ERROR, toolsForPage } from "../builder";
 import { previewTools } from "../preview";
+import {
+    COMPILED,
+    NODE,
+    makeBlock,
+    makeBuilder as sharedBuilder,
+    makeHost,
+    permissions,
+    run as runTool
+} from "./fixtures";
 
-const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
-const COMPILED = { from: "ctd", select: [{ column: "TEMP" }] } as never;
-
-const OFF: AssistantPermissions = {
-    descriptions: true,
-    statistics: false,
-    rows: false,
-    sql: false,
-    ownLanguage: false,
-    count: false
-};
+const OFF = permissions();
 
 const RESULT: PreviewRows = {
     columns: ["TEMP", "name"],
@@ -35,20 +27,6 @@ const RESULT: PreviewRows = {
     truncated: false
 };
 
-function makeBlock(overrides: Partial<BuilderBlock> = {}): BuilderBlock {
-    return {
-        id: "b1",
-        name: "Query 1",
-        mode: "builder",
-        draft: null,
-        coordinateColumns: null,
-        compiled: COMPILED,
-        node: NODE,
-        sql: "",
-        ...overrides
-    };
-}
-
 interface Options {
     page?: PageId | null;
     reason?: string | null;
@@ -57,24 +35,9 @@ interface Options {
 
 function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
     const previews: string[] = [];
-    const builder: BuilderHost = {
+    const builder = sharedBuilder({
         page: () => options.page ?? "workbench",
         block: () => block,
-        builderBlock: async () => {
-            throw new Error("not used");
-        },
-        tableBlock: async () => {
-            throw new Error("not used");
-        },
-        pickTable: () => {
-            throw new Error("not used");
-        },
-        writeDraft: () => {},
-        querySql: (compiled) => `SQL of ${JSON.stringify(compiled)}`,
-        countRows: async () => ({ count: 0, seconds: 0 }),
-        writeSql: () => makeBlock(),
-        addSqlBlock: () => makeBlock(),
-        requireFilter: () => false,
         runReason: () => options.reason ?? null,
         preview: (id, signal) => {
             previews.push(id);
@@ -82,11 +45,8 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
                 return options.preview(id, signal);
             }
             return Promise.resolve(RESULT);
-        },
-        openView: async () => {},
-        setChart: () => {},
-        setMapCamera: () => {}
-    };
+        }
+    });
     return { builder, previews };
 }
 
@@ -95,13 +55,7 @@ async function run(
     permissions: AssistantPermissions,
     approve: (request: ApprovalRequest) => Promise<boolean> = async () => true
 ) {
-    const ctx: ToolContext = { permissions, signal: new AbortController().signal, approve };
-    const outcome = await runToolCall(
-        previewTools(builder),
-        { id: "c", name: "preview_query", arguments: "{}" },
-        ctx
-    );
-    return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+    return runTool(previewTools(builder), "preview_query", {}, { permissions, approve });
 }
 
 describe("preview_query", () => {
@@ -216,15 +170,7 @@ describe("preview_query", () => {
     });
 
     it("offers preview_query on the workbench only", () => {
-        const host = {
-            node: () => NODE,
-            nodes: () => [NODE],
-            tables: async () => [],
-            tableSchema: async () => ({}),
-            datasets: async () => [],
-            functions: async () => [],
-            runSql: async () => ({ columns: [], kinds: [], rows: [], truncated: false })
-        } as StudioHost;
+        const host = makeHost({ nodes: () => [NODE] });
         const names = (page: PageId) =>
             toolsForPage(
                 host,

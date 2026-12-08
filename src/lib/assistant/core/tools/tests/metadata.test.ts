@@ -2,14 +2,12 @@ import { describe, expect, it } from "vitest";
 import { readOnlyReason } from "@/sql/guard";
 import type { BuilderHost, DatasetRow, HostNode, PreviewRows, StudioHost } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { DENIED_ERROR, runToolCall, type ApprovalRequest, type ToolContext } from "../../registry";
+import { DENIED_ERROR, type ApprovalRequest } from "../../registry";
 import { CELL_LIMIT } from "../../summarise";
 import type { AssistantPermissions } from "../../types";
 import { toolsForPage } from "../builder";
 import { columnValuesTools, metadataTools } from "../metadata";
-
-const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
-const DEV: HostNode = { name: "DEV", url: "https://dev.test" };
+import { NODE, makeHost as sharedHost, permissions, run as runTool } from "./fixtures";
 
 interface FakeOptions {
     sql?: (sql: string) => PreviewRows;
@@ -27,14 +25,13 @@ function makeHost(options: FakeOptions) {
     const schemaNodes: string[] = [];
     const sqlCalls: string[] = [];
     const sqlNodes: string[] = [];
-    const host: StudioHost = {
+    const host = sharedHost({
         node: () => {
             if (options.node === undefined) {
                 return NODE;
             }
             return options.node;
         },
-        nodes: () => [NODE, DEV],
         tables: async () => options.tables ?? [],
         tableSchema: async (node, table) => {
             schemaCalls.push(table);
@@ -78,32 +75,14 @@ function makeHost(options: FakeOptions) {
             }
             return options.sql(sql);
         }
-    };
+    });
     return { host, datasetCalls, schemaCalls, schemaNodes, sqlCalls, sqlNodes };
 }
 
-const ALL_ON: AssistantPermissions = {
-    descriptions: true,
-    statistics: false,
-    rows: false,
-    sql: false,
-    ownLanguage: false,
-    count: false
-};
+const ALL_ON = permissions();
 
 async function run(host: StudioHost, name: string, args: unknown, permissions = ALL_ON) {
-    const tools = metadataTools(host, new MetadataCache(host));
-    const ctx: ToolContext = {
-        permissions,
-        signal: new AbortController().signal,
-        approve: async () => false
-    };
-    const outcome = await runToolCall(
-        tools,
-        { id: "c", name, arguments: JSON.stringify(args) },
-        ctx
-    );
-    return { ok: outcome.ok, body: JSON.parse(outcome.content) };
+    return runTool(metadataTools(host, new MetadataCache(host)), name, args, { permissions });
 }
 
 const many = Array.from({ length: 120 }, (_, index) => `table_${String(index).padStart(3, "0")}`);
@@ -509,13 +488,12 @@ describe("get_column_values", () => {
         approve: (request: ApprovalRequest) => Promise<boolean> = async () => true,
         permissions = STATS
     ) {
-        const ctx: ToolContext = { permissions, signal: new AbortController().signal, approve };
-        const outcome = await runToolCall(
+        return runTool(
             columnValuesTools(host, new MetadataCache(host)),
-            { id: "c", name: "get_column_values", arguments: JSON.stringify(args) },
-            ctx
+            "get_column_values",
+            args,
+            { permissions, approve }
         );
-        return { ok: outcome.ok, body: JSON.parse(outcome.content) };
     }
 
     it("reads another node and names it on the approval card", async () => {
