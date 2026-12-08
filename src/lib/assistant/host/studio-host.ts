@@ -3,7 +3,7 @@ import { resolve } from "$app/paths";
 import type { PageId } from "@/app-pages";
 import { ApacheArrowUtils } from "@/arrow-utils";
 import { SQLQueryBuilder } from "@/beacon-api/query";
-import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
+import type { BeaconNode, CompiledQuery, NodeRef } from "@/beacon-api/types";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { parseEntries } from "@/data-browser/datasets";
 import type { QueryDraft } from "@/query/draft";
@@ -250,7 +250,7 @@ export const studioBuilder: BuilderHost = {
         }
         return activeBlockSnapshot(requireWorkspace(), block.id);
     },
-    async tableBlock(node) {
+    async tableBlock(node, title) {
         const workspace = requireWorkspace();
         let asked: BeaconNode | null = null;
         if (node) {
@@ -272,7 +272,7 @@ export const studioBuilder: BuilderHost = {
             if (!blockNode) {
                 throw new ToolError(NO_NODE_ERROR);
             }
-            block = workspace.addBlock();
+            block = workspace.addBlock(title ?? undefined);
             await assignBlockNode(workspace, block.id, blockNode);
         } else if (!hasNodeRef(block.node)) {
             await assignBlockNode(workspace, block.id, asked ?? getCurrentNode());
@@ -309,16 +309,17 @@ export const studioBuilder: BuilderHost = {
         workspace.updateBlockSql(blockId, sql);
         return activeBlockSnapshot(workspace, blockId);
     },
-    addSqlBlock(sql) {
+    addSqlBlock(sql, node, title) {
         const workspace = requireWorkspace();
-        // A SQL block with no node ref gets the workspace default.
-        const node = workspace.activeBlock?.node;
-        let added;
-        if (hasNodeRef(node)) {
-            added = workspace.addFromSql(sql, undefined, node);
-        } else {
-            added = workspace.addFromSql(sql);
+        // No node ref gives the workspace default.
+        let ref: NodeRef | null = workspace.activeBlock?.node ?? null;
+        if (node) {
+            ref = findByUrl(node.url);
+            if (!ref) {
+                throw new ToolError(NODE_GONE_ERROR);
+            }
         }
+        const added = workspace.addFromSql(sql, title ?? undefined, ref);
         return activeBlockSnapshot(workspace, added.id);
     },
     requireFilter() {

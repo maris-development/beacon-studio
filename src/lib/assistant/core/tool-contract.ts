@@ -1,4 +1,3 @@
-import type { ViewId } from "./host-api";
 import type { JsonSchema } from "./validate";
 
 export const DENIED_ERROR = "The user did not approve.";
@@ -13,9 +12,7 @@ export interface AssistantPermissions {
 }
 
 export interface ApprovalRequest {
-    kind: "preview" | "columnValues" | "view";
-    // Set for kind "view".
-    view?: ViewId;
+    kind: "preview" | "columnValues";
     node: string;
     // The SQL text, one entry for each request that will run.
     statements: string[];

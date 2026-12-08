@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { PageId } from "@/app-pages";
 import type { BuilderBlock, BuilderHost, StudioHost, ViewId } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { DENIED_ERROR, type ApprovalRequest } from "../../tool-contract";
+import type { ApprovalRequest } from "../../tool-contract";
 import { INCOMPLETE_ERROR } from "../../tool-errors";
 import { toolsForPage } from "../index";
 import { viewTools } from "../views";
 import {
-    COMPILED,
     NODE,
     makeBlock,
     makeBuilder as sharedBuilder,
@@ -85,54 +84,23 @@ async function run(
 }
 
 describe("show_view", () => {
-    it("opens the view after an approval", async () => {
-        const requests: ApprovalRequest[] = [];
+    it("opens the view and asks nothing", async () => {
+        let asked = false;
         const { builder, opened } = makeBuilder(makeBlock());
-        const result = await run(builder, async (request) => {
-            requests.push(request);
+        const result = await run(builder, async () => {
+            asked = true;
             return true;
         });
-        expect(requests).toEqual([
-            {
-                kind: "view",
-                view: "map",
-                node: "IHM",
-                statements: [`SQL of ${JSON.stringify(COMPILED)}`],
-                json: JSON.stringify(COMPILED, null, 2)
-            }
-        ]);
+        expect(asked).toBe(false);
         expect(opened).toEqual(["map"]);
-        expect(result.body).toEqual({
-            view: "map",
-            opened: true,
-            block: "Query 1",
-            note: "Studio runs the query on that page. You get no rows from it."
-        });
+        expect(result.body.opened).toBe(true);
     });
 
     it("opens the view of a SQL block", async () => {
-        const requests: ApprovalRequest[] = [];
         const block = makeBlock({ mode: "sql", compiled: null, sql: "SELECT 1" });
         const { builder, opened } = makeBuilder(block);
-        await run(
-            builder,
-            async (request) => {
-                requests.push(request);
-                return true;
-            },
-            "table"
-        );
-        expect(requests[0].statements).toEqual(["SELECT 1"]);
-        expect(requests[0].json).toBeNull();
+        await run(builder, undefined, "table");
         expect(opened).toEqual(["table"]);
-    });
-
-    it("returns the deny error", async () => {
-        const { builder, opened } = makeBuilder(makeBlock());
-        const result = await run(builder, async () => false);
-        expect(result.ok).toBe(false);
-        expect(result.body.error).toBe(DENIED_ERROR);
-        expect(opened).toEqual([]);
     });
 
     it("does nothing for the open view", async () => {
@@ -176,16 +144,6 @@ describe("show_view", () => {
         const result = await run(builder);
         expect(result.ok).toBe(false);
         expect(result.body.error).toBe("No query block is open.");
-    });
-
-    it("refuses when the block changed after the approval", async () => {
-        const { builder, opened } = makeBuilder(null, {
-            blocks: [makeBlock(), makeBlock({ id: "b2" })]
-        });
-        const result = await run(builder);
-        expect(result.ok).toBe(false);
-        expect(result.body.error).toBe("The active block changed. Call get_query again.");
-        expect(opened).toEqual([]);
     });
 
     it("refuses when no page is open", async () => {

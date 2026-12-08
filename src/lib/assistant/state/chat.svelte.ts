@@ -418,7 +418,8 @@ function currentSystemPrompt(): string {
         appName: BRAND.name,
         answerLanguage: answerLanguageOf(ownLanguage, locale),
         node: studioHost.node(),
-        page: activePageId()
+        page: activePageId(),
+        block: studioBuilder.block()
     });
 }
 

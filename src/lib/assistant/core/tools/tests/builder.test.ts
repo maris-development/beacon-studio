@@ -85,12 +85,16 @@ function makeBuilder(
             return block;
         },
         // The rule of Studio: a SQL block or another node gets a new block.
-        tableBlock: async (node) => {
+        tableBlock: async (node, title) => {
             tableBlocks.push(node);
             const other = node !== null && block?.node?.url !== node.url;
             if (!block || block.mode === "sql" || other) {
                 added += 1;
-                block = makeBlock({ id: `new${added}`, node: node ?? block?.node ?? NODE });
+                block = makeBlock({
+                    id: `new${added}`,
+                    name: title ?? "Query 1",
+                    node: node ?? block?.node ?? NODE
+                });
             }
             return block;
         },
@@ -131,11 +135,14 @@ function makeBuilder(
     };
 }
 
-async function run(builder: BuilderHost, name: string, args: unknown = {}) {
+async function run(builder: BuilderHost, name: string, args: Record<string, unknown> = {}) {
     const tools = [
         ...queryReadTools(builder),
         ...builderTools(host, builder, new MetadataCache(host))
     ];
+    if (name === "set_table") {
+        args = { title: null, ...args };
+    }
     return runTool(tools, name, args, { permissions: COUNT_ON });
 }
 
@@ -370,6 +377,13 @@ describe("builder tools", () => {
         expect(result.body.node).toBe("DEV");
     });
 
+    it("gives a new block the title", async () => {
+        const { builder } = makeBuilder(makeBlock());
+        const args = { table_name: "ctd", node: "DEV", title: "  CTD on DEV  " };
+        const result = await run(builder, "set_table", args);
+        expect(result.body.block).toBe("CTD on DEV");
+    });
+
     it("keeps the block for its own node", async () => {
         const { builder, tableBlocks, picks, added } = makeBuilder(
             makeBlock({ draft: filledDraft() })
@@ -587,7 +601,7 @@ describe("builder tools", () => {
             (entry) => entry.name === "count_rows"
         );
         expect(tool?.description).toBe(
-            "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before the user clicks Run."
+            "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before you call show_view."
         );
     });
 

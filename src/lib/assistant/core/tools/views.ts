@@ -1,9 +1,8 @@
 import { isNumericDataType, isTemporalDataType } from "@/beacon-api/data-type";
 import type { BuilderBlock, BuilderHost, ChartColumns, ViewId } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
-import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../tool-contract";
+import { ToolError, type ToolEntry } from "../tool-contract";
 import {
-    CHANGED_ERROR,
     INCOMPLETE_ERROR,
     NO_BLOCK_ERROR,
     NO_NODE_ERROR,
@@ -73,9 +72,9 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
     const showView: ToolEntry = {
         name: "show_view",
         description:
-            "Open the map, table or chart view of the active query. The user must approve it, and Studio runs the full query on that page. You get no rows from it. set_chart and set_map_view work only on their own page.",
+            "Open the map, table or chart view of the active query. Studio runs the full query on that page, as the Run button does. You get no rows from it. set_chart and set_map_view work only on their own page.",
         parameters: strictObject({ view: { type: "string", enum: ["map", "table", "chart"] } }),
-        async run(args, ctx) {
+        async run(args) {
             const view = args.view as ViewId;
             const page = builder.page();
             if (!page) {
@@ -88,22 +87,8 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             if (!block) {
                 throw new ToolError(NO_BLOCK_ERROR);
             }
-            const { statement, json, node } = approvalBasis(builder, block);
-            const request: ApprovalRequest = {
-                kind: "view",
-                view,
-                node,
-                statements: [statement],
-                json
-            };
-            if (!(await ctx.approve(request))) {
-                throw new ToolError(DENIED_ERROR);
-            }
-            // The user can change the block while the card is open.
-            const current = builder.block();
-            if (!current || current.id !== block.id || builder.runReason(block.id) !== null) {
-                throw new ToolError(CHANGED_ERROR);
-            }
+            // The checks of the Run button: an incomplete query or a missing filter stops here.
+            approvalBasis(builder, block);
             await builder.openView(view);
             return {
                 view,

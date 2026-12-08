@@ -37,14 +37,8 @@
     "approval": {
         "title": {
             "preview": "Een voorbeeld van deze query uitvoeren?",
-            "columnValues": "De waarden van deze kolom lezen?",
-            "view": {
-                "map": "De kaartweergave van deze query openen?",
-                "table": "De tabelweergave van deze query openen?",
-                "chart": "De grafiekweergave van deze query openen?"
-            }
+            "columnValues": "De waarden van deze kolom lezen?"
         },
-        "viewRun": "Studio voert de volledige query uit, zoals de knop Uitvoeren.",
         "node": "Node: {node}",
         "json": "Query-JSON",
         "sends": "{host} krijgt: {items}.",
@@ -52,8 +46,7 @@
             "count": "het aantal rijen en de kolomnamen",
             "statistics": "minimum, maximum en aantal nulls van de kolom",
             "rows": "maximaal 20 rijen",
-            "columnValues": "het minimum, maximum, het aantal nulls en de 20 meest voorkomende waarden van de kolom",
-            "view": "alleen dat de weergave open is"
+            "columnValues": "het minimum, maximum, het aantal nulls en de 20 meest voorkomende waarden van de kolom"
         },
         "settings": "Wijzig wat het model krijgt",
         "approve": "Goedkeuren",

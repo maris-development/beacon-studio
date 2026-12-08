@@ -55,6 +55,14 @@
         focusChat();
     }
 
+    async function newChat() {
+        assistantChat.clear();
+        // Without a model the settings stay open, as the back button does.
+        if ($assistantConfig.model.trim() !== "") {
+            await back();
+        }
+    }
+
     // A working connection returns to the chat. The focus moves only when it was in the panel.
     async function onConnected() {
         const hadFocus = panel?.contains(document.activeElement) ?? false;
@@ -128,7 +136,7 @@
                         size="icon"
                         title={$assistantT("window.newChat")}
                         aria-label={$assistantT("window.newChat")}
-                        onclick={() => assistantChat.clear()}
+                        onclick={newChat}
                     >
                         <SquarePenIcon size={16} />
                     </Button>

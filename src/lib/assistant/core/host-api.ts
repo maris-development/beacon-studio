@@ -63,8 +63,8 @@ export interface BuilderHost {
     block(): BuilderBlock | null;
     /** The active builder block. Adds no block: throws on no block and on a SQL block. */
     builderBlock(): Promise<BuilderBlock>;
-    /** The block for a new table: a new block for no block, a SQL block or another node. */
-    tableBlock(node: HostNode | null): Promise<BuilderBlock>;
+    /** The block for a new table: a new block for no block, a SQL block or another node. A new block gets the title. */
+    tableBlock(node: HostNode | null, title: string | null): Promise<BuilderBlock>;
     /** Picks the table of the active block as the user does, and returns the block after the write. */
     pickTable(blockId: string, table: string): BuilderBlock;
     writeDraft(blockId: string, draft: QueryDraft, pair?: CoordinatePair | null): void;
@@ -73,8 +73,8 @@ export interface BuilderHost {
     countRows(blockId: string, signal: AbortSignal): Promise<{ count: number; seconds: number }>;
     /** Writes the SQL of a block and returns the block as it is after the write. */
     writeSql(blockId: string, sql: string): BuilderBlock;
-    /** Adds a SQL block, selects it and returns it. */
-    addSqlBlock(sql: string): BuilderBlock;
+    /** Adds a SQL block on the node, selects it and returns it. A null node takes the node of the active block. */
+    addSqlBlock(sql: string, node: HostNode | null, title: string | null): BuilderBlock;
     /** The user setting `requireQueryFilters`. */
     requireFilter(): boolean;
     /** The text that blocks Run for this block, with the user setting `requireQueryFilters`. Null when Run is free. */

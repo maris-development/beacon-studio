@@ -37,14 +37,8 @@
     "approval": {
         "title": {
             "preview": "Eseguire un'anteprima di questa query?",
-            "columnValues": "Leggere i valori di questa colonna?",
-            "view": {
-                "map": "Aprire la vista mappa di questa query?",
-                "table": "Aprire la vista tabella di questa query?",
-                "chart": "Aprire la vista grafico di questa query?"
-            }
+            "columnValues": "Leggere i valori di questa colonna?"
         },
-        "viewRun": "Studio esegue la query completa, come il pulsante Esegui.",
         "node": "Nodo: {node}",
         "json": "JSON della query",
         "sends": "{host} riceve: {items}.",
@@ -52,8 +46,7 @@
             "count": "il numero di righe e i nomi delle colonne",
             "statistics": "minimo, massimo e numero di nulli della colonna",
             "rows": "fino a 20 righe",
-            "columnValues": "minimo, massimo, numero di nulli e i 20 valori più frequenti della colonna",
-            "view": "solo che la vista è aperta"
+            "columnValues": "minimo, massimo, numero di nulli e i 20 valori più frequenti della colonna"
         },
         "settings": "Cambia cosa riceve il modello",
         "approve": "Approva",

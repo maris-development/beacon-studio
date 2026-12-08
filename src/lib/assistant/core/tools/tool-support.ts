@@ -4,6 +4,22 @@ import { INCOMPLETE_ERROR, NO_PAGE_ERROR, PAGE_ERROR } from "../tool-errors";
 import { ToolError } from "../tool-contract";
 import type { JsonSchema } from "../validate";
 
+const TITLE_MAX = 60;
+
+export const TITLE_PARAM: JsonSchema = {
+    type: ["string", "null"],
+    description:
+        'A short title for a new query block, from the question of the user, for example "Argo temperature 2020". An existing block keeps its title.'
+};
+
+/** The title argument, trimmed and cut. Null gives the default title. */
+export function titleOf(value: unknown): string | null {
+    if (typeof value !== "string" || value.trim() === "") {
+        return null;
+    }
+    return value.trim().slice(0, TITLE_MAX);
+}
+
 export function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
     return {
         type: "object",

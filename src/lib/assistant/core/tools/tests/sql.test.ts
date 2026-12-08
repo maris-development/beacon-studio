@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { PageId } from "@/app-pages";
-import type { BuilderBlock, BuilderHost } from "../../host-api";
+import type { BuilderBlock, BuilderHost, HostNode } from "../../host-api";
 import { guardReasonText } from "../../tool-errors";
 import { sqlReadTools, sqlTools } from "../sql";
 import {
+    DEV,
     makeBlock as sharedBlock,
     makeBuilder as sharedBuilder,
+    makeHost,
     permissions,
     run as runTool,
     runRaw
@@ -30,6 +32,7 @@ function makeBuilder(
 ) {
     const writes: { id: string; sql: string }[] = [];
     const adds: string[] = [];
+    const addNodes: (HostNode | null)[] = [];
     const builder = sharedBuilder({
         page: () => page,
         block: () => block,
@@ -37,18 +40,27 @@ function makeBuilder(
             writes.push({ id, sql });
             return { ...block, sql } as BuilderBlock;
         },
-        addSqlBlock: (sql) => {
+        addSqlBlock: (sql, node) => {
             adds.push(sql);
+            addNodes.push(node);
             return makeBlock({ id: "b2", name: "Untitled (2)", sql });
         },
         requireFilter: () => requireFilter,
         querySql: () => ""
     });
-    return { builder, writes, adds };
+    return { builder, writes, adds, addNodes };
 }
 
-async function run(builder: BuilderHost, name: string, args: unknown = {}, permissions = SQL_ON) {
-    const tools = [...sqlReadTools(builder), ...sqlTools(builder)];
+async function run(
+    builder: BuilderHost,
+    name: string,
+    args: Record<string, unknown> = {},
+    permissions = SQL_ON
+) {
+    const tools = [...sqlReadTools(builder), ...sqlTools(makeHost(), builder)];
+    if (name === "set_sql") {
+        args = { node: null, title: null, ...args };
+    }
     return runTool(tools, name, args, { permissions });
 }
 
@@ -114,6 +126,22 @@ describe("set_sql", () => {
         expect(result.body.created).toBe(true);
     });
 
+    it("set_sql makes a SQL block on the named node, and keeps a SQL block on another node", async () => {
+        const { builder, writes, addNodes } = makeBuilder(makeBlock());
+        const result = await run(builder, "set_sql", { sql: "SELECT 2", node: "DEV" });
+        expect(result.ok).toBe(true);
+        expect(writes).toEqual([]);
+        expect(addNodes).toEqual([DEV]);
+    });
+
+    it("set_sql writes into the active SQL block on the named node", async () => {
+        const { builder, writes, adds } = makeBuilder(makeBlock());
+        const result = await run(builder, "set_sql", { sql: "SELECT 2", node: "IHM" });
+        expect(result.ok).toBe(true);
+        expect(writes).toEqual([{ id: "b1", sql: "SELECT 2" }]);
+        expect(adds).toEqual([]);
+    });
+
     it("set_sql makes a SQL block when no block is open", async () => {
         const { builder, writes, adds } = makeBuilder(null);
         const result = await run(builder, "set_sql", { sql: "SELECT 2" });
@@ -164,9 +192,9 @@ describe("set_sql", () => {
     it("refuses a write when the permission goes off", async () => {
         const { builder, writes, adds } = makeBuilder(makeBlock());
         const outcome = await runRaw(
-            sqlTools(builder),
+            sqlTools(makeHost(), builder),
             "set_sql",
-            { sql: "SELECT 2" },
+            { sql: "SELECT 2", node: null, title: null },
             {
                 permissions: { ...SQL_ON, sql: false }
             }

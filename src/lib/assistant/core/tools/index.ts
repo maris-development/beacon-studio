@@ -31,7 +31,7 @@ export function toolsForPage(
     if (builder.page() === "workbench") {
         tools.push(
             ...builderTools(host, builder, cache),
-            ...sqlTools(builder),
+            ...sqlTools(host, builder),
             ...previewTools(builder)
         );
     }

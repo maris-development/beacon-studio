@@ -17,7 +17,14 @@ import type { MetadataCache } from "../metadata-cache";
 import type { ColumnInfo } from "../table-schema";
 import { ToolError, type ToolEntry } from "../tool-contract";
 import { INCOMPLETE_ERROR, NO_NODE_ERROR, NO_TABLE_ERROR, SQL_BLOCK_ERROR } from "../tool-errors";
-import { requirePage, requireWorkbench, resolveColumn, strictObject } from "./tool-support";
+import {
+    TITLE_PARAM,
+    requirePage,
+    requireWorkbench,
+    resolveColumn,
+    strictObject,
+    titleOf
+} from "./tool-support";
 import { resolveTable } from "./metadata";
 import { NODE_PARAM, pickNode } from "./nodes";
 
@@ -203,7 +210,7 @@ export function builderTools(
     const countRows: ToolEntry = {
         name: "count_rows",
         description:
-            "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before the user clicks Run.",
+            "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before you call show_view.",
         parameters: strictObject({}),
         permission: "count",
         async run(_args, ctx) {
@@ -228,7 +235,8 @@ export function builderTools(
             "Select the table of the active query. This removes the columns, filters and area. A SQL block or another node keeps its block: Studio starts a new block.",
         parameters: strictObject({
             table_name: { type: "string", minLength: 1 },
-            node: NODE_PARAM
+            node: NODE_PARAM,
+            title: TITLE_PARAM
         }),
         async run(args) {
             requireWorkbench(builder);
@@ -236,7 +244,7 @@ export function builderTools(
             if (args.node !== null) {
                 node = pickNode(host, args.node);
             }
-            const block = await builder.tableBlock(node);
+            const block = await builder.tableBlock(node, titleOf(args.title));
             if (!block.node) {
                 throw new ToolError(NO_NODE_ERROR);
             }

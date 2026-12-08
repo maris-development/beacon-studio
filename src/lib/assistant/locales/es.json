@@ -37,14 +37,8 @@
     "approval": {
         "title": {
             "preview": "¿Ejecutar una vista previa de esta consulta?",
-            "columnValues": "¿Leer los valores de esta columna?",
-            "view": {
-                "map": "¿Abrir la vista de mapa de esta consulta?",
-                "table": "¿Abrir la vista de tabla de esta consulta?",
-                "chart": "¿Abrir la vista de gráfico de esta consulta?"
-            }
+            "columnValues": "¿Leer los valores de esta columna?"
         },
-        "viewRun": "Studio ejecuta la consulta completa, como el botón Ejecutar.",
         "node": "Nodo: {node}",
         "json": "JSON de la consulta",
         "sends": "{host} recibe: {items}.",
@@ -52,8 +46,7 @@
             "count": "el número de filas y los nombres de columna",
             "statistics": "mínimo, máximo y número de nulos de la columna",
             "rows": "hasta 20 filas",
-            "columnValues": "el mínimo, el máximo, el número de nulos y los 20 valores más frecuentes de la columna",
-            "view": "solo que la vista está abierta"
+            "columnValues": "el mínimo, el máximo, el número de nulos y los 20 valores más frecuentes de la columna"
         },
         "settings": "Cambiar lo que recibe el modelo",
         "approve": "Aprobar",

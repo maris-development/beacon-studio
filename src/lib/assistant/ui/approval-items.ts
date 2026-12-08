@@ -9,9 +9,6 @@ export function approvalDisclosures(
     if (kind === "columnValues") {
         return ["approval.item.columnValues"];
     }
-    if (kind === "view") {
-        return ["approval.item.view"];
-    }
     // A preview always gives the count and the column names to the model.
     const items: AssistantMessageKey[] = ["approval.item.count"];
     if (permissions.statistics) {
