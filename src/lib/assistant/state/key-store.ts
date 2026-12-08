@@ -1,5 +1,14 @@
 // The token goes only to the configured origin. No function here logs or puts it in an error.
 
+import {
+    deviceKey,
+    requestResult,
+    transactionDone,
+    vaultAvailable,
+    withVaultDb,
+    type VaultSpec
+} from "@/util/idb-vault";
+
 const SESSION_KEY = "beacon-studio.assistant-token";
 const DB_NAME = "beacon-studio.assistant-vault";
 const DB_VERSION = 1;
@@ -37,10 +46,6 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 // A clear raises the counter, so a restore that started earlier can tell.
 let clearCount = 0;
 
-function vaultAvailable(): boolean {
-    return typeof indexedDB !== "undefined" && !!globalThis.crypto?.subtle;
-}
-
 function readSession(): TokenRecord | null {
     try {
         const text = sessionStorage.getItem(SESSION_KEY);
@@ -77,66 +82,15 @@ function removeSession(): void {
     }
 }
 
-function wrap<T>(req: IDBRequest<T>): Promise<T> {
-    return new Promise((resolve, reject) => {
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
-}
+const SPEC: VaultSpec = { name: DB_NAME, version: DB_VERSION, stores: { [STORE]: undefined } };
 
-function done(tx: IDBTransaction): Promise<void> {
-    return new Promise((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-    });
-}
-
-function openDb(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, DB_VERSION);
-        req.onupgradeneeded = () => {
-            const db = req.result;
-            for (const name of Array.from(db.objectStoreNames)) {
-                db.deleteObjectStore(name);
-            }
-            db.createObjectStore(STORE);
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-        req.onblocked = () => reject(new Error("Vault database is blocked"));
-    });
-}
-
-async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
-    const db = await openDb();
-    try {
-        return await fn(db);
-    } finally {
-        db.close();
-    }
-}
-
-async function getOrCreateKey(db: IDBDatabase): Promise<CryptoKey> {
-    const existing = await wrap<CryptoKey | undefined>(
-        db.transaction(STORE).objectStore(STORE).get(KEY_ID)
-    );
-    if (existing) {
-        return existing;
-    }
-    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-        "encrypt",
-        "decrypt"
-    ]);
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(key, KEY_ID);
-    await done(tx);
-    return key;
+function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    return withVaultDb(SPEC, fn);
 }
 
 async function saveRemembered(record: TokenRecord): Promise<void> {
     await withDb(async (db) => {
-        const key = await getOrCreateKey(db);
+        const key = await deviceKey(db, STORE, KEY_ID);
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const ciphertext = await crypto.subtle.encrypt(
             { name: "AES-GCM", iv, additionalData: BOUND as BufferSource },
@@ -146,7 +100,7 @@ async function saveRemembered(record: TokenRecord): Promise<void> {
         const tx = db.transaction(STORE, "readwrite");
         const entry: StoredEntry = { iv, ciphertext };
         tx.objectStore(STORE).put(entry, ENTRY_ID);
-        await done(tx);
+        await transactionDone(tx);
     });
 }
 
@@ -156,8 +110,8 @@ async function loadRemembered(): Promise<TokenRecord | null> {
             const tx = db.transaction(STORE);
             const store = tx.objectStore(STORE);
             const [entry, key] = await Promise.all([
-                wrap<StoredEntry | undefined>(store.get(ENTRY_ID)),
-                wrap<CryptoKey | undefined>(store.get(KEY_ID))
+                requestResult<StoredEntry | undefined>(store.get(ENTRY_ID)),
+                requestResult<CryptoKey | undefined>(store.get(KEY_ID))
             ]);
             if (!entry || !key) {
                 return null;
@@ -182,7 +136,7 @@ async function loadRemembered(): Promise<TokenRecord | null> {
             }
             const drop = db.transaction(STORE, "readwrite");
             drop.objectStore(STORE).delete(ENTRY_ID);
-            await done(drop);
+            await transactionDone(drop);
             return null;
         });
     } catch {
@@ -198,7 +152,7 @@ async function forgetNow(): Promise<void> {
         await withDb(async (db) => {
             const tx = db.transaction(STORE, "readwrite");
             tx.objectStore(STORE).delete(ENTRY_ID);
-            await done(tx);
+            await transactionDone(tx);
         });
     } catch {
         // A failed delete leaves the vault as it was.
@@ -274,7 +228,7 @@ export async function isRemembered(): Promise<boolean> {
     return await serial(async () => {
         try {
             return await withDb(async (db) => {
-                const count = await wrap<number>(
+                const count = await requestResult<number>(
                     db.transaction(STORE).objectStore(STORE).count(ENTRY_ID)
                 );
                 return count > 0;

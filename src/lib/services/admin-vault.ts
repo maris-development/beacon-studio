@@ -5,6 +5,15 @@
  * The vault knows nothing about sessions. A format change bumps `VAULT_VERSION`.
  */
 
+import {
+    deviceKey,
+    requestResult,
+    transactionDone,
+    vaultAvailable,
+    withVaultDb,
+    type VaultSpec
+} from "@/util/idb-vault";
+
 const DB_NAME = "beacon-studio.admin-vault";
 const KEYS = "keys";
 const ENTRIES = "entries";
@@ -31,50 +40,16 @@ type StoredEntry = {
     ciphertext: ArrayBuffer;
 };
 
-export function vaultAvailable(): boolean {
-    return typeof indexedDB !== "undefined" && !!globalThis.crypto?.subtle;
-}
+export { vaultAvailable };
 
-function wrap<T>(req: IDBRequest<T>): Promise<T> {
-    return new Promise((resolve, reject) => {
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
-}
+const SPEC: VaultSpec = {
+    name: DB_NAME,
+    version: VAULT_VERSION,
+    stores: { [KEYS]: undefined, [ENTRIES]: { keyPath: "nodeId" } }
+};
 
-function done(tx: IDBTransaction): Promise<void> {
-    return new Promise((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-    });
-}
-
-function openDb(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, VAULT_VERSION);
-        req.onupgradeneeded = () => {
-            const db = req.result;
-            // A new format version discards every old store.
-            for (const name of Array.from(db.objectStoreNames)) {
-                db.deleteObjectStore(name);
-            }
-            db.createObjectStore(KEYS);
-            db.createObjectStore(ENTRIES, { keyPath: "nodeId" });
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-        req.onblocked = () => reject(new Error("Vault database is blocked"));
-    });
-}
-
-async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
-    const db = await openDb();
-    try {
-        return await fn(db);
-    } finally {
-        db.close();
-    }
+function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    return withVaultDb(SPEC, fn);
 }
 
 // The ciphertext binds to node, URL and kind, so a copied entry fails to decrypt.
@@ -82,29 +57,12 @@ function boundData(nodeId: string, nodeUrl: string, kind: string): Uint8Array {
     return new TextEncoder().encode(`${nodeId}\n${nodeUrl}\n${kind}`);
 }
 
-async function getOrCreateKey(db: IDBDatabase): Promise<CryptoKey> {
-    const existing = await wrap<CryptoKey | undefined>(
-        db.transaction(KEYS).objectStore(KEYS).get(KEY_ID)
-    );
-    if (existing) {
-        return existing;
-    }
-    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-        "encrypt",
-        "decrypt"
-    ]);
-    const tx = db.transaction(KEYS, "readwrite");
-    tx.objectStore(KEYS).put(key, KEY_ID);
-    await done(tx);
-    return key;
-}
-
 export async function saveRemembered(entry: RememberedSecret): Promise<void> {
     if (!vaultAvailable()) {
         throw new Error("Vault is not available");
     }
     await withDb(async (db) => {
-        const key = await getOrCreateKey(db);
+        const key = await deviceKey(db, KEYS, KEY_ID);
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const ciphertext = await crypto.subtle.encrypt(
             {
@@ -125,7 +83,7 @@ export async function saveRemembered(entry: RememberedSecret): Promise<void> {
         };
         const tx = db.transaction(ENTRIES, "readwrite");
         tx.objectStore(ENTRIES).put(stored);
-        await done(tx);
+        await transactionDone(tx);
     });
 }
 
@@ -154,13 +112,13 @@ export async function loadRemembered(): Promise<RememberedSecret[]> {
     }
     try {
         return await withDb(async (db) => {
-            const stored = await wrap<StoredEntry[]>(
+            const stored = await requestResult<StoredEntry[]>(
                 db.transaction(ENTRIES).objectStore(ENTRIES).getAll()
             );
             if (stored.length === 0) {
                 return [];
             }
-            const key = await wrap<CryptoKey | undefined>(
+            const key = await requestResult<CryptoKey | undefined>(
                 db.transaction(KEYS).objectStore(KEYS).get(KEY_ID)
             );
             const result: RememberedSecret[] = [];
@@ -180,7 +138,7 @@ export async function loadRemembered(): Promise<RememberedSecret[]> {
                 for (const nodeId of broken) {
                     tx.objectStore(ENTRIES).delete(nodeId);
                 }
-                await done(tx);
+                await transactionDone(tx);
             }
             return result;
         });
@@ -196,7 +154,7 @@ export async function forgetRemembered(nodeId: string): Promise<void> {
     await withDb(async (db) => {
         const tx = db.transaction(ENTRIES, "readwrite");
         tx.objectStore(ENTRIES).delete(nodeId);
-        await done(tx);
+        await transactionDone(tx);
     });
 }
 
