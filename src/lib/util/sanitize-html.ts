@@ -36,14 +36,19 @@ const ALLOWED_TAGS = [
 /** The attributes a tag may keep. DOMPurify drops every other attribute. */
 const ALLOWED_ATTR = ["href", "title", "class"];
 
+export interface SanitizeOptions {
+    allowedTags?: string[];
+    allowedAttr?: string[];
+}
+
 /** The markup with the unsafe tags and attributes removed. */
-export function sanitizeHtml(html: string | undefined): string {
+export function sanitizeHtml(html: string | undefined, options: SanitizeOptions = {}): string {
     if (!html || !DOMPurify.isSupported) return "";
 
     // `RETURN_DOM` gives the body element, but the types of DOMPurify say `Node`.
     const body = DOMPurify.sanitize(html, {
-        ALLOWED_TAGS,
-        ALLOWED_ATTR,
+        ALLOWED_TAGS: options.allowedTags ?? ALLOWED_TAGS,
+        ALLOWED_ATTR: options.allowedAttr ?? ALLOWED_ATTR,
         RETURN_DOM: true
     }) as HTMLElement;
 

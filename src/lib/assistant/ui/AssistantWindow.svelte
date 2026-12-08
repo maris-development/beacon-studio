@@ -10,8 +10,8 @@
     import { activePageId } from "../host/studio-host";
     import { assistantT } from "../i18n";
     import { assistantChat } from "../state/chat.svelte";
-    import { assistantConfig } from "../state/config";
-    import { assistantWindow } from "../state/window";
+    import { assistantConfig } from "../state/provider-config";
+    import { assistantWindow } from "../state/panel-state";
     import AssistantSettings from "./AssistantSettings.svelte";
     import ChatView from "./ChatView.svelte";
 
@@ -26,8 +26,17 @@
         }
         assistantWindow.set({ open: true, view });
         await tick();
+        focusChat(true);
+    }
+
+    // The window owns the focus of the chat field.
+    function focusChat(fallbackToPanel = false) {
         const field = panel?.querySelector("textarea");
-        (field ?? panel)?.focus();
+        if (field) {
+            field.focus();
+        } else if (fallbackToPanel) {
+            panel?.focus();
+        }
     }
 
     async function collapse() {
@@ -43,7 +52,17 @@
     async function back() {
         setView("chat");
         await tick();
-        panel?.querySelector("textarea")?.focus();
+        focusChat();
+    }
+
+    // A working connection returns to the chat. The focus moves only when it was in the panel.
+    async function onConnected() {
+        const hadFocus = panel?.contains(document.activeElement) ?? false;
+        setView("chat");
+        if (hadFocus) {
+            await tick();
+            focusChat();
+        }
     }
 
     function onKeydown(event: KeyboardEvent) {
@@ -64,7 +83,6 @@
             class="panel"
             bind:this={panel}
             role="dialog"
-            data-assistant-panel
             aria-modal="false"
             tabindex="-1"
             aria-label={$assistantT("window.title")}
@@ -129,7 +147,7 @@
                 {#if $assistantWindow.view === "chat"}
                     <ChatView />
                 {:else}
-                    <AssistantSettings />
+                    <AssistantSettings {onConnected} />
                 {/if}
             </div>
         </div>

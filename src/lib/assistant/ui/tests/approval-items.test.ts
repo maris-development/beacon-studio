@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PERMISSIONS } from "../../state/config";
+import { DEFAULT_PERMISSIONS } from "../../state/provider-config";
 import { approvalDisclosures } from "../approval-items";
 
 describe("approvalDisclosures", () => {

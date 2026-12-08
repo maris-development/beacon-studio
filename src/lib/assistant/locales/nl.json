@@ -38,9 +38,11 @@
         "title": {
             "preview": "Een voorbeeld van deze query uitvoeren?",
             "columnValues": "De waarden van deze kolom lezen?",
-            "viewMap": "De kaartweergave van deze query openen?",
-            "viewTable": "De tabelweergave van deze query openen?",
-            "viewChart": "De grafiekweergave van deze query openen?"
+            "view": {
+                "map": "De kaartweergave van deze query openen?",
+                "table": "De tabelweergave van deze query openen?",
+                "chart": "De grafiekweergave van deze query openen?"
+            }
         },
         "viewRun": "Studio voert de volledige query uit, zoals de knop Uitvoeren.",
         "node": "Node: {node}",

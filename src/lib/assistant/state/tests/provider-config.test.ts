@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
-import { DEFAULT_CONFIG, DEFAULT_PERMISSIONS, normalizeConfig } from "../config";
+import { DEFAULT_CONFIG, DEFAULT_PERMISSIONS, normalizeConfig, originOf } from "../provider-config";
 
 describe("normalizeConfig", () => {
     it("returns defaults for garbage input", () => {
@@ -59,7 +59,7 @@ describe("assistantConfig", () => {
 
     it("falls back to defaults for corrupt storage", async () => {
         localStorage.setItem("beacon-studio.assistant", "{bad");
-        const mod = await import("../config");
+        const mod = await import("../provider-config");
         expect(get(mod.assistantConfig)).toEqual(DEFAULT_CONFIG);
         mod.updateConfig({ model: "m" });
         expect(get(mod.assistantConfig)).toEqual({ ...DEFAULT_CONFIG, model: "m" });
@@ -70,7 +70,7 @@ describe("assistantConfig", () => {
             "beacon-studio.assistant",
             JSON.stringify({ model: 5, stream: false })
         );
-        const mod = await import("../config");
+        const mod = await import("../provider-config");
         expect(get(mod.assistantConfig)).toEqual({ ...DEFAULT_CONFIG, stream: false });
         mod.updateConfig({ model: "m", permissions: { ...DEFAULT_PERMISSIONS, sql: true } });
         expect(get(mod.assistantConfig)).toEqual({
@@ -79,5 +79,18 @@ describe("assistantConfig", () => {
             model: "m",
             permissions: { ...DEFAULT_PERMISSIONS, sql: true }
         });
+    });
+});
+
+describe("originOf", () => {
+    it("gives the origin of an http or https URL", () => {
+        expect(originOf(" http://localhost:11434/v1 ")).toBe("http://localhost:11434");
+        expect(originOf("https://openrouter.ai/api/v1")).toBe("https://openrouter.ai");
+    });
+
+    it("gives null for a non-http URL", () => {
+        expect(originOf("file:///etc/passwd")).toBeNull();
+        expect(originOf("not a url")).toBeNull();
+        expect(originOf("")).toBeNull();
     });
 });

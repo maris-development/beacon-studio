@@ -38,9 +38,11 @@
         "title": {
             "preview": "¿Ejecutar una vista previa de esta consulta?",
             "columnValues": "¿Leer los valores de esta columna?",
-            "viewMap": "¿Abrir la vista de mapa de esta consulta?",
-            "viewTable": "¿Abrir la vista de tabla de esta consulta?",
-            "viewChart": "¿Abrir la vista de gráfico de esta consulta?"
+            "view": {
+                "map": "¿Abrir la vista de mapa de esta consulta?",
+                "table": "¿Abrir la vista de tabla de esta consulta?",
+                "chart": "¿Abrir la vista de gráfico de esta consulta?"
+            }
         },
         "viewRun": "Studio ejecuta la consulta completa, como el botón Ejecutar.",
         "node": "Nodo: {node}",

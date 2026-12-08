@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
+import { sanitizeHtml } from "@/util/sanitize-html";
 
 const ALLOWED_TAGS = [
     "a",
@@ -59,15 +60,8 @@ export function renderMarkdown(text: string): string {
     if (!DOMPurify.isSupported) {
         return escapeHtml(text);
     }
-    const html = marked.parse(text, { async: false });
-    const body = DOMPurify.sanitize(html, {
-        ALLOWED_TAGS,
-        ALLOWED_ATTR,
-        RETURN_DOM: true
-    }) as HTMLElement;
-    for (const anchor of body.querySelectorAll("a")) {
-        anchor.setAttribute("target", "_blank");
-        anchor.setAttribute("rel", "noopener noreferrer");
-    }
-    return body.innerHTML;
+    return sanitizeHtml(marked.parse(text, { async: false }), {
+        allowedTags: ALLOWED_TAGS,
+        allowedAttr: ALLOWED_ATTR
+    });
 }

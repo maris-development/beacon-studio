@@ -6,7 +6,7 @@ const URL_A = "http://localhost:11434/v1";
 
 async function load() {
     vi.resetModules();
-    return await import("../key-store");
+    return await import("../token-vault");
 }
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
@@ -25,7 +25,7 @@ async function readAll(store: string): Promise<unknown[]> {
     }
 }
 
-describe("key-store", () => {
+describe("token-vault", () => {
     beforeEach(() => {
         localStorage.clear();
         sessionStorage.clear();

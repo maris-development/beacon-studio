@@ -3,20 +3,17 @@
     import { assistantT, type AssistantMessageKey } from "../i18n";
     import { approvalDisclosures } from "./approval-items";
     import { assistantChat, type ToolRow } from "../state/chat.svelte";
-    import { assistantConfig } from "../state/config";
-    import { assistantWindow } from "../state/window";
+    import { assistantConfig, originOf } from "../state/provider-config";
+    import { assistantWindow } from "../state/panel-state";
 
     let { rowId, approval }: { rowId: string; approval: NonNullable<ToolRow["approval"]> } =
         $props();
 
-    const host = $derived.by(() => {
-        const baseUrl = $assistantConfig.baseUrl.trim();
-        try {
-            return new URL(baseUrl).host;
-        } catch {
-            return baseUrl;
-        }
-    });
+    // The origin without its scheme.
+    const host = $derived(
+        originOf($assistantConfig.baseUrl)?.replace(/^https?:\/\//, "") ??
+            $assistantConfig.baseUrl.trim()
+    );
 
     const items = $derived(
         approvalDisclosures(approval.request.kind, $assistantConfig.permissions)
@@ -26,19 +23,10 @@
 
     const titleKey = $derived.by((): AssistantMessageKey => {
         const { kind, view } = approval.request;
-        if (kind === "preview") {
-            return "approval.title.preview";
-        }
         if (kind === "view") {
-            if (view === "map") {
-                return "approval.title.viewMap";
-            }
-            if (view === "table") {
-                return "approval.title.viewTable";
-            }
-            return "approval.title.viewChart";
+            return `approval.title.view.${view ?? "chart"}`;
         }
-        return "approval.title.columnValues";
+        return `approval.title.${kind}`;
     });
 
     const title = $derived($assistantT(titleKey));

@@ -4,7 +4,7 @@ import { resolveLocale } from "@/i18n";
 import { getSettings } from "@/stores/settings";
 import { LOOP_LIMITS, runLoop, type LoopEnd, type LoopEvent } from "../core/loop";
 import { MetadataCache } from "../core/metadata-cache";
-import { createProvider, type Provider } from "../core/provider";
+import type { Provider } from "../core/provider";
 import {
     ProviderError,
     type ChatMessage,
@@ -18,8 +18,8 @@ import { runTool, toolDefinitions } from "../core/tool-runner";
 import { toolsForPage } from "../core/tools/index";
 import { activePageId, studioBuilder, studioHost } from "../host/studio-host";
 import type { AssistantMessageKey } from "../i18n";
-import { assistantConfig } from "./config";
-import { getToken, restoreToken } from "./key-store";
+import { assistantConfig, providerFromConfig } from "./provider-config";
+import { restoreToken } from "./token-vault";
 
 export type MessageState = "done" | "streaming" | "stopped" | "failed";
 export type ChatError = { key: AssistantMessageKey } | { text: string };
@@ -405,12 +405,10 @@ export class AssistantChat {
 
 function makeProvider(): Provider | null {
     const config = get(assistantConfig);
-    const baseUrl = config.baseUrl.trim();
-    const model = config.model.trim();
-    if (baseUrl === "" || model === "") {
+    if (config.baseUrl.trim() === "" || config.model.trim() === "") {
         return null;
     }
-    return createProvider({ baseUrl, model, token: getToken(baseUrl), stream: config.stream });
+    return providerFromConfig(config);
 }
 
 function currentSystemPrompt(): string {

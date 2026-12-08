@@ -1,7 +1,9 @@
-import { persisted } from "svelte-local-storage-store";
-import { derived, get, type Readable } from "svelte/store";
+import type { Readable } from "svelte/store";
 import { isRecord } from "../core/json";
+import { createProvider, type Provider } from "../core/provider";
 import type { AssistantPermissions } from "../core/tool-contract";
+import { persistedNormalized } from "./persisted";
+import { getToken } from "./token-vault";
 
 export type PresetId = "ollama" | "lmstudio" | "openrouter" | "custom";
 
@@ -12,15 +14,18 @@ export const PRESET_URLS: Record<PresetId, string> = {
     custom: ""
 };
 
+export const PRESET_IDS = Object.keys(PRESET_URLS) as PresetId[];
+
 export type { AssistantPermissions };
 
+// The order is the order of the checkboxes in the settings.
 export const DEFAULT_PERMISSIONS: AssistantPermissions = {
     descriptions: true,
     statistics: false,
     rows: false,
     sql: false,
-    ownLanguage: false,
-    count: false
+    count: false,
+    ownLanguage: false
 };
 
 export interface AssistantConfig {
@@ -40,7 +45,6 @@ export const DEFAULT_CONFIG: AssistantConfig = {
 };
 
 const STORAGE_KEY = "beacon-studio.assistant";
-const PRESET_IDS = Object.keys(PRESET_URLS) as PresetId[];
 
 function normalizePermissions(raw: unknown): AssistantPermissions {
     const result: AssistantPermissions = { ...DEFAULT_PERMISSIONS };
@@ -77,25 +81,35 @@ export function normalizeConfig(raw: unknown): AssistantConfig {
     return config;
 }
 
-// persisted parses without a guard, so a corrupt value would throw on every read.
-function safeParse(text: string): unknown {
+const store = persistedNormalized(STORAGE_KEY, DEFAULT_CONFIG, normalizeConfig);
+
+export const assistantConfig: Readable<AssistantConfig> = store;
+
+export function updateConfig(patch: Partial<AssistantConfig>): void {
+    store.update((current) => ({ ...current, ...patch }));
+}
+
+/** The origin of an http or https URL, or null for anything else. */
+export function originOf(baseUrl: string): string | null {
     try {
-        return JSON.parse(text);
+        const url = new URL(baseUrl.trim());
+        // Other schemes give the origin "null", which would match every such URL.
+        if (url.protocol !== "http:" && url.protocol !== "https:") {
+            return null;
+        }
+        return url.origin;
     } catch {
         return null;
     }
 }
 
-const store = persisted<unknown>(STORAGE_KEY, DEFAULT_CONFIG, {
-    serializer: { parse: safeParse, stringify: JSON.stringify }
-});
-
-export const assistantConfig: Readable<AssistantConfig> = derived(store, ($raw) =>
-    normalizeConfig($raw)
-);
-
-export function updateConfig(patch: Partial<AssistantConfig>): void {
-    const current = normalizeConfig(get(store));
-    const merged = normalizeConfig({ ...current, ...patch });
-    store.set(merged);
+/** The provider for a config, with the token saved for its origin. */
+export function providerFromConfig(config: AssistantConfig): Provider {
+    const baseUrl = config.baseUrl.trim();
+    return createProvider({
+        baseUrl,
+        model: config.model.trim(),
+        token: getToken(baseUrl),
+        stream: config.stream
+    });
 }

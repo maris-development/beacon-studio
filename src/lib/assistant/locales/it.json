@@ -38,9 +38,11 @@
         "title": {
             "preview": "Eseguire un'anteprima di questa query?",
             "columnValues": "Leggere i valori di questa colonna?",
-            "viewMap": "Aprire la vista mappa di questa query?",
-            "viewTable": "Aprire la vista tabella di questa query?",
-            "viewChart": "Aprire la vista grafico di questa query?"
+            "view": {
+                "map": "Aprire la vista mappa di questa query?",
+                "table": "Aprire la vista tabella di questa query?",
+                "chart": "Aprire la vista grafico di questa query?"
+            }
         },
         "viewRun": "Studio esegue la query completa, come il pulsante Esegui.",
         "node": "Nodo: {node}",

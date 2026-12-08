@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
-import { normalizeWindow } from "../window";
+import { normalizeWindow } from "../panel-state";
 
 describe("assistantWindow", () => {
     it("gives the default value for corrupt storage", async () => {
         localStorage.setItem("beacon-studio.assistant-window", "{bad");
         vi.resetModules();
-        const fresh = await import("../window");
+        const fresh = await import("../panel-state");
         expect(get(fresh.assistantWindow)).toEqual({ open: false, view: "chat" });
     });
 });

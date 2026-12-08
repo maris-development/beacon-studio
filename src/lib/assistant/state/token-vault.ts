@@ -8,6 +8,7 @@ import {
     withVaultDb,
     type VaultSpec
 } from "@/util/idb-vault";
+import { originOf } from "./provider-config";
 
 const SESSION_KEY = "beacon-studio.assistant-token";
 const DB_NAME = "beacon-studio.assistant-vault";
@@ -20,19 +21,6 @@ const BOUND = new TextEncoder().encode("beacon-studio.assistant-token");
 type TokenRecord = { origin: string; token: string };
 
 type StoredEntry = { iv: Uint8Array; ciphertext: ArrayBuffer };
-
-function originOf(baseUrl: string): string | null {
-    try {
-        const url = new URL(baseUrl.trim());
-        // Other schemes give the origin "null", which would match every such URL.
-        if (url.protocol !== "http:" && url.protocol !== "https:") {
-            return null;
-        }
-        return url.origin;
-    } catch {
-        return null;
-    }
-}
 
 // Every vault change runs in this chain, so a later clear always wins over an earlier save.
 let queue: Promise<unknown> = Promise.resolve();

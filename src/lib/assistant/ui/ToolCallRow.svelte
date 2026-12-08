@@ -8,15 +8,7 @@
 
     let { row }: { row: ToolRow } = $props();
 
-    const label = $derived.by(() => {
-        if (row.state === "running") {
-            return $assistantT("chat.tool.running", { name: row.name });
-        }
-        if (row.state === "done") {
-            return $assistantT("chat.tool.done", { name: row.name });
-        }
-        return $assistantT("chat.tool.failed", { name: row.name });
-    });
+    const label = $derived($assistantT(`chat.tool.${row.state}`, { name: row.name }));
 </script>
 
 <details class="tool" data-state={row.state}>

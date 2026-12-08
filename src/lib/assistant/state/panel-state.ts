@@ -1,5 +1,4 @@
-import { persisted } from "svelte-local-storage-store";
-import type { Writable } from "svelte/store";
+import { persistedNormalized } from "./persisted";
 
 export type AssistantView = "chat" | "settings";
 
@@ -26,21 +25,4 @@ export function normalizeWindow(raw: unknown): AssistantWindowState {
     return result;
 }
 
-// persisted parses without a guard, so a corrupt value would throw on every read.
-function safeParse(text: string): unknown {
-    try {
-        return JSON.parse(text);
-    } catch {
-        return null;
-    }
-}
-
-const store = persisted<unknown>(STORAGE_KEY, DEFAULT_WINDOW, {
-    serializer: { parse: safeParse, stringify: JSON.stringify }
-});
-
-export const assistantWindow: Writable<AssistantWindowState> = {
-    set: (value) => store.set(normalizeWindow(value)),
-    update: (updater) => store.update((raw) => normalizeWindow(updater(normalizeWindow(raw)))),
-    subscribe: (run) => store.subscribe((raw) => run(normalizeWindow(raw)))
-};
+export const assistantWindow = persistedNormalized(STORAGE_KEY, DEFAULT_WINDOW, normalizeWindow);

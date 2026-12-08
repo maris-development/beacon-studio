@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount, tick } from "svelte";
+    import { onMount } from "svelte";
     import Button from "@/components/buttons/Button.svelte";
     import { Checkbox } from "@/components/ui/checkbox";
     import { InfoTip } from "@/components/ui/info-tip";
@@ -9,28 +9,29 @@
     import { resolveLocale } from "@/i18n";
     import { settings } from "@/stores/settings";
     import { testConnection, type ConnectionReport } from "../core/connection-test";
-    import { createProvider } from "../core/provider";
     import { assistantT } from "../i18n";
     import {
         assistantConfig,
+        DEFAULT_PERMISSIONS,
+        originOf,
+        PRESET_IDS,
         PRESET_URLS,
+        providerFromConfig,
         updateConfig,
         type AssistantPermissions,
         type PresetId
-    } from "../state/config";
-    import { clearToken, getToken, isRemembered, restoreToken, setToken } from "../state/key-store";
-    import { assistantWindow } from "../state/window";
+    } from "../state/provider-config";
+    import {
+        clearToken,
+        getToken,
+        isRemembered,
+        restoreToken,
+        setToken
+    } from "../state/token-vault";
 
-    const PRESETS: PresetId[] = ["ollama", "lmstudio", "openrouter", "custom"];
+    let { onConnected }: { onConnected: () => void } = $props();
 
-    const PERMISSIONS: (keyof AssistantPermissions)[] = [
-        "descriptions",
-        "statistics",
-        "rows",
-        "sql",
-        "count",
-        "ownLanguage"
-    ];
+    const PERMISSIONS = Object.keys(DEFAULT_PERMISSIONS) as (keyof AssistantPermissions)[];
 
     let tokenInput = $state("");
     let remember = $state(false);
@@ -43,23 +44,13 @@
     let report: ConnectionReport | null = $state(null);
     let testFailed = $state(false);
     let testing = $state(false);
-    let controller: AbortController | null = null;
+    let testController: AbortController | null = null;
     let modelsController: AbortController | null = null;
 
     const config = $derived($assistantConfig);
 
     // Null unless the base URL is a valid http or https URL.
-    const origin = $derived.by(() => {
-        try {
-            const url = new URL(config.baseUrl.trim());
-            if (url.protocol === "http:" || url.protocol === "https:") {
-                return url.origin;
-            }
-        } catch {
-            // An invalid URL has no origin.
-        }
-        return null;
-    });
+    const origin = $derived(originOf(config.baseUrl));
 
     const tokenSaved = $derived.by(() => {
         void tokenVersion;
@@ -96,13 +87,13 @@
             tokenVersion++;
         })();
         return () => {
-            controller?.abort();
+            testController?.abort();
             modelsController?.abort();
         };
     });
 
     function resetChecks() {
-        controller?.abort();
+        testController?.abort();
         modelsController?.abort();
         report = null;
         testFailed = false;
@@ -150,12 +141,7 @@
         modelsController = own;
         modelsState = "loading";
         try {
-            const provider = createProvider({
-                baseUrl: config.baseUrl,
-                model: config.model,
-                token: getToken(config.baseUrl),
-                stream: config.stream
-            });
+            const provider = providerFromConfig(config);
             const list = await provider.listModels(own.signal);
             if (own.signal.aborted) {
                 return;
@@ -218,30 +204,19 @@
             return;
         }
         const own = new AbortController();
-        controller = own;
+        testController = own;
         testing = true;
         report = null;
         testFailed = false;
         try {
-            const provider = createProvider({
-                baseUrl: config.baseUrl,
-                model: config.model,
-                token: getToken(config.baseUrl),
-                stream: config.stream
-            });
+            const provider = providerFromConfig(config);
             const result = await testConnection(provider, config.model, own.signal);
             if (own.signal.aborted) {
                 return;
             }
             report = result;
             if (result.problem === null && result.toolsWork === true) {
-                const dialog = document.activeElement?.closest("[data-assistant-panel]") ?? null;
-                const hadFocus = dialog !== null && dialog.contains(document.activeElement);
-                assistantWindow.update((state) => ({ ...state, view: "chat" }));
-                if (hadFocus) {
-                    await tick();
-                    dialog?.querySelector("textarea")?.focus();
-                }
+                onConnected();
             }
         } catch {
             if (own.signal.aborted) {
@@ -249,7 +224,7 @@
             }
             testFailed = true;
         } finally {
-            if (controller === own) {
+            if (testController === own) {
                 testing = false;
             }
         }
@@ -285,7 +260,7 @@
             </Select.Trigger>
             <Select.Content>
                 <Select.Group>
-                    {#each PRESETS as preset (preset)}
+                    {#each PRESET_IDS as preset (preset)}
                         <Select.Item
                             value={preset}
                             label={$assistantT(`settings.preset.${preset}`)}
