@@ -31,9 +31,12 @@ function makeChat(provider: Provider | null, toolkit: Toolkit | null = null) {
     return new AssistantChat({
         makeProvider: () => provider,
         systemPrompt: () => "SYS",
-        toolkit: () => toolkit
+        toolkit: () => toolkit,
+        prepare: async () => {}
     });
 }
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function toolReply(...calls: ToolCall[]): ChatResult {
     return {
@@ -124,6 +127,7 @@ describe("AssistantChat", () => {
         );
         const pending = chat.send("hi");
         expect(chat.busy).toBe(true);
+        await tick();
         chat.stop();
         await pending;
         expect(chat.messages[1].state).toBe("stopped");
@@ -134,6 +138,7 @@ describe("AssistantChat", () => {
     it("gives stopped for an aborted error after stop", async () => {
         const chat = makeChat(fakeProvider((req) => waitAbort(req)));
         const pending = chat.send("hi");
+        await tick();
         chat.stop();
         await pending;
         expect(chat.messages[1].state).toBe("stopped");
@@ -215,6 +220,7 @@ describe("AssistantChat", () => {
             }, requests)
         );
         const pending = chat.send("q1");
+        await tick();
         chat.stop();
         await pending;
         await chat.send("q2");
@@ -230,12 +236,95 @@ describe("AssistantChat", () => {
         expect(chat.busy).toBe(false);
     });
 
+    it("restores the token before it builds the provider", async () => {
+        let token = "";
+        const seen: string[] = [];
+        const events: string[] = [];
+        const chat = new AssistantChat({
+            prepare: async () => {
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                token = "sk-1";
+                events.push("prepared");
+            },
+            makeProvider: () => {
+                events.push("provider");
+                seen.push(token);
+                return fakeProvider(async () => done("a"));
+            },
+            systemPrompt: () => "SYS",
+            toolkit: () => null
+        });
+        await chat.send("hi");
+        expect(events).toEqual(["prepared", "provider"]);
+        expect(seen).toEqual(["sk-1"]);
+    });
+
+    it("sends also when prepare fails", async () => {
+        const chat = new AssistantChat({
+            prepare: async () => {
+                throw new Error("vault");
+            },
+            makeProvider: () => fakeProvider(async () => done("a")),
+            systemPrompt: () => "SYS",
+            toolkit: () => null
+        });
+        await chat.send("hi");
+        expect(chat.messages[chat.messages.length - 1].state).toBe("done");
+        expect(chat.busy).toBe(false);
+    });
+
+    it("stops a send that waits for prepare", async () => {
+        const requests: ChatRequest[] = [];
+        const chat = new AssistantChat({
+            prepare: () => new Promise((resolve) => setTimeout(resolve, 5)),
+            makeProvider: () => fakeProvider(async () => done("a"), requests),
+            systemPrompt: () => "SYS",
+            toolkit: () => null
+        });
+        const pending = chat.send("hi");
+        chat.stop();
+        await pending;
+        expect(requests).toHaveLength(0);
+        expect(chat.messages[1].state).toBe("stopped");
+        expect(chat.busy).toBe(false);
+    });
+
+    it("fails the reply and frees the chat when makeProvider throws", async () => {
+        const chat = new AssistantChat({
+            prepare: async () => {},
+            makeProvider: () => {
+                throw new Error("boom");
+            },
+            systemPrompt: () => "SYS",
+            toolkit: () => null
+        });
+        await chat.send("hi");
+        expect(chat.messages[1].state).toBe("failed");
+        expect(chat.busy).toBe(false);
+    });
+
+    it("ignores a second send while prepare runs", async () => {
+        const makeProvider = vi.fn(() => fakeProvider(async () => done("a")));
+        const chat = new AssistantChat({
+            prepare: () => new Promise((resolve) => setTimeout(resolve, 5)),
+            makeProvider,
+            systemPrompt: () => "SYS",
+            toolkit: () => null
+        });
+        const first = chat.send("one");
+        await chat.send("two");
+        await first;
+        expect(makeProvider).toHaveBeenCalledTimes(1);
+        expect(chat.messages).toHaveLength(2);
+    });
+
     it("ignores a second send while busy and a blank text", async () => {
         const requests: ChatRequest[] = [];
         const chat = makeChat(fakeProvider((req) => waitAbort(req), requests));
         const pending = chat.send("one");
         await chat.send("two");
         await chat.send("   ");
+        await tick();
         expect(requests).toHaveLength(1);
         expect(chat.messages).toHaveLength(2);
         chat.stop();
@@ -245,6 +334,7 @@ describe("AssistantChat", () => {
     it("clear stops a running request and empties the list", async () => {
         const chat = makeChat(fakeProvider((req) => waitAbort(req)));
         const pending = chat.send("hi");
+        await tick();
         chat.clear();
         await pending;
         expect(chat.messages).toEqual([]);
@@ -259,7 +349,7 @@ describe("AssistantChat with tools", () => {
         const reply = chat.messages[1];
         expect(reply.tools).toEqual([
             {
-                id: "t1",
+                id: "call_1",
                 name: "list_tables",
                 args: "{}",
                 state: "done",
@@ -299,8 +389,8 @@ describe("AssistantChat with tools", () => {
         expect(requests[2].messages).toEqual([
             { role: "system", content: "SYS" },
             { role: "user", content: "q1" },
-            { role: "assistant", content: "", toolCalls: [CALL] },
-            { role: "tool", content: '{"tables":[]}', toolCallId: "t1" },
+            { role: "assistant", content: "", toolCalls: [{ ...CALL, id: "call_1" }] },
+            { role: "tool", content: '{"tables":[]}', toolCallId: "call_1" },
             { role: "assistant", content: "a1" },
             { role: "user", content: "q2" }
         ]);
@@ -484,6 +574,7 @@ describe("AssistantChat with tools", () => {
         const requests: ChatRequest[] = [];
         const chat = new AssistantChat({
             makeProvider: () => queued([done("a1"), done("a2")], requests),
+            prepare: async () => {},
             systemPrompt: () => "SYS",
             toolkit: () => {
                 asked += 1;
@@ -495,8 +586,58 @@ describe("AssistantChat with tools", () => {
         });
         await chat.send("q1");
         await chat.send("q2");
-        expect(asked).toBe(2);
-        expect(requests[1].tools?.map((tool) => tool.name)).toEqual(["tool_2"]);
+        expect(asked).toBeGreaterThanOrEqual(2);
+        expect(requests[1].tools?.[0].name).not.toBe(requests[0].tools?.[0].name);
+    });
+
+    it("offers a tool that appears after a navigation in the next step", async () => {
+        const setChart: ToolDefinition = { ...DEFINITION, name: "set_chart" };
+        const show: ToolDefinition = { ...DEFINITION, name: "show_view" };
+        const runA = vi.fn(async () => ({ ok: true, content: "{}" }));
+        const runB = vi.fn(async (call: ToolCall) => ({ ok: call.name !== "", content: "{}" }));
+        let asked = 0;
+        const requests: ChatRequest[] = [];
+        const chat = new AssistantChat({
+            makeProvider: () =>
+                queued(
+                    [
+                        toolReply({ id: "x", name: "show_view", arguments: "{}" }),
+                        toolReply({ id: "y", name: "set_chart", arguments: "{}" }),
+                        done("ok")
+                    ],
+                    requests
+                ),
+            prepare: async () => {},
+            systemPrompt: () => "SYS",
+            toolkit: () => {
+                asked += 1;
+                if (asked <= 2) {
+                    return { definitions: [show], run: runA };
+                }
+                return { definitions: [show, setChart], run: runB };
+            }
+        });
+        await chat.send("q");
+        expect(requests[0].tools?.map((tool) => tool.name)).toEqual(["show_view"]);
+        expect(requests[1].tools?.map((tool) => tool.name)).toEqual(["show_view", "set_chart"]);
+        expect(runB).toHaveBeenCalledTimes(1);
+        expect(runB.mock.calls[0][0]).toMatchObject({ name: "set_chart" });
+        expect(chat.messages[1].tools[1]).toMatchObject({ name: "set_chart", state: "done" });
+    });
+
+    it("sends a new system prompt with each model call", async () => {
+        const prompts = ["page: workbench", "page: chart"];
+        let index = 0;
+        const requests: ChatRequest[] = [];
+        const chat = new AssistantChat({
+            makeProvider: () => queued([toolReply(CALL), done("ok")], requests),
+            prepare: async () => {},
+            systemPrompt: () => prompts[Math.min(index++, prompts.length - 1)],
+            toolkit: () => fakeToolkit()
+        });
+        await chat.send("q");
+        expect(requests[0].messages[0].content).toBe("page: workbench");
+        expect(requests[1].messages[0].content).toBe("page: chart");
     });
 
     describe("approval", () => {
@@ -595,6 +736,57 @@ describe("AssistantChat with tools", () => {
             chat.answerApproval(chat.messages[1].tools[0].id, true);
             await turn;
             expect(chat.messages[1].tools[0].state).toBe("done");
+        });
+
+        it("two steps with no provider ids get two cards, and an answer changes one row", async () => {
+            const toolkit: Toolkit = {
+                definitions: [DEFINITION],
+                run: async (call, _signal, approve) => {
+                    if (call.name === "preview_query") {
+                        const answer = await approve(REQUEST);
+                        return { ok: answer, content: "{}" };
+                    }
+                    return { ok: true, content: "{}" };
+                }
+            };
+            const chat = makeChat(
+                queued([
+                    toolReply({ id: "", name: "list_tables", arguments: "{}" }),
+                    toolReply({ id: "", name: "preview_query", arguments: "{}" }),
+                    done("ok")
+                ]),
+                toolkit
+            );
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            const reply = chat.messages[1];
+            expect(reply.tools.map((row) => row.id)).toEqual(["call_1", "call_2"]);
+            expect(reply.tools[0].approval).toBeNull();
+            expect(reply.tools[1].approval?.state).toBe("waiting");
+            chat.answerApproval("call_2", true);
+            await turn;
+            expect(reply.tools[1].approval?.state).toBe("approved");
+            expect(reply.tools[0].approval).toBeNull();
+        });
+
+        it("a new card after a stop waits", async () => {
+            const chat = makeChat(
+                queued([toolReply(CALL), toolReply(CALL), done("end")]),
+                approvalToolkit()
+            );
+            const first = chat.send("q1");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            chat.stop();
+            await first;
+            expect(chat.messages[1].tools[0].approval?.state).toBe("denied");
+            const second = chat.send("q2");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            const rows = chat.messages[3].tools;
+            expect(rows[0].approval?.state).toBe("waiting");
+            expect(chat.messages[1].tools[0].approval?.state).toBe("denied");
+            expect(rows[0].id).not.toBe(chat.messages[1].tools[0].id);
+            chat.answerApproval(rows[0].id, true);
+            await second;
         });
 
         it("ignores a second answer", async () => {

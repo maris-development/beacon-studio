@@ -71,6 +71,7 @@
         aria-busy={assistantChat.busy}
     >
         {#if assistantChat.messages.length === 0}
+            <p class="warning">{$assistantT("chat.warning")}</p>
             <p class="empty">{$assistantT("chat.empty")}</p>
         {/if}
         {#each assistantChat.messages as message (message.id)}
@@ -121,6 +122,16 @@
         min-height: 0;
         padding: 0.75rem;
         overflow-y: auto;
+    }
+
+    .warning {
+        margin: 0;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--accent);
+        color: var(--accent-foreground);
+        font-size: var(--font-size-xs);
     }
 
     .empty {

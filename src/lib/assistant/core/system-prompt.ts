@@ -8,6 +8,10 @@ export function systemPrompt(options: {
 }): string {
     let builderLine =
         "To change a query, ask the user to open the Data Explorer. You cannot run a query yourself.";
+    if (options.page && options.page !== "workbench") {
+        builderLine =
+            "Call get_query or get_sql to read the active query. To change a query, ask the user to open the Data Explorer. You cannot run a query yourself.";
+    }
     if (options.page === "workbench") {
         builderLine =
             "You can fill the query builder with the builder tools. Call get_query first. You cannot run a query: tell the user to click Run.";
@@ -23,7 +27,7 @@ export function systemPrompt(options: {
     }
     let nodeLine = "No Beacon node is selected.";
     if (options.node) {
-        nodeLine = `Current Beacon node: ${options.node.name} (${options.node.url}).`;
+        nodeLine = `Default Beacon node (the node of the active query): ${options.node.name} (${options.node.url}). Call list_nodes to see the other nodes, and pass node to a tool to read another node.`;
     }
     return [
         `You are the assistant of ${options.appName}, a web app to explore environmental data from Beacon nodes.`,

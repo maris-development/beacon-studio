@@ -7,7 +7,6 @@ import {
     withBox,
     withColumnFilters,
     withColumns,
-    withTable,
     withTimeRange
 } from "../draft-edits";
 
@@ -50,21 +49,6 @@ describe("draft edits", () => {
         expect(columnKind({ Timestamp: ["Millisecond", null] })).toBe("timestamp");
         expect(columnKind("Date32")).toBe("date");
         expect(columnKind("Boolean")).toBe("other");
-    });
-
-    it("clears columns and area on a new table", () => {
-        const start: QueryDraft = {
-            tableName: "a",
-            outputFormat: "parquet",
-            selectedFields: [{ name: "x", type: "Float64", selected_filters: [] }],
-            spatialFilter: { mode: "box", ring: [] }
-        };
-        expect(withTable(start, "b")).toEqual({
-            tableName: "b",
-            outputFormat: "parquet",
-            selectedFields: [],
-            spatialFilter: null
-        });
     });
 
     it("keeps the filters of kept columns", () => {

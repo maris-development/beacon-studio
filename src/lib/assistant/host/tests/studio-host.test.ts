@@ -11,6 +11,7 @@ import { queryBlocks, setActiveBlockId } from "@/stores/query-blocks";
 import { snapshotNode } from "@/stores/stored-query";
 import { MetadataCache } from "../../core/metadata-cache";
 import { ToolError } from "../../core/registry";
+import { SQL_BLOCK_ERROR } from "../../core/tools/common";
 import { viewTools } from "../../core/tools/views";
 import { chartWithColumns } from "../view-state";
 import { activePageId, studioBuilder, studioHost } from "../studio-host";
@@ -140,7 +141,7 @@ describe("studioBuilder", () => {
     async function filledOnWorkbench() {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         studioBuilder.writeDraft(block.id, FILTERED);
         for (const clear of clears.splice(0)) clear();
         attach("map");
@@ -224,6 +225,24 @@ describe("studioBuilder", () => {
         expect(navigation.goto).toHaveBeenLastCalledWith("/visualisations/chart-explorer");
     });
 
+    it("gives the node of the active block on the chart page", async () => {
+        const selected = addStudioNode();
+        const other = addNode({ name: "DEV", url: "https://dev.test" });
+        selectNode(selected.id);
+        const added = workspace.addBlock("Query A");
+        await workspace.setBlockNode(added.id, other);
+        attach("chart", () => {});
+
+        expect(studioHost.node()).toEqual({ name: "DEV", url: "https://dev.test" });
+        expect(studioHost.nodes().map((node) => node.name)).toEqual(["IHM", "DEV"]);
+    });
+
+    it("gives the selected node without a page", () => {
+        addStudioNode();
+
+        expect(studioHost.node()).toEqual({ name: "IHM", url: "https://ihm.test" });
+    });
+
     it("reads the active block", async () => {
         const node = addStudioNode();
         const added = workspace.addBlock("Query A");
@@ -251,7 +270,7 @@ describe("studioBuilder", () => {
         workspace.updateBlockSql(sqlBlock.id, "SELECT 1");
         attach();
 
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
 
         expect(block.id).not.toBe(sqlBlock.id);
         expect(block.mode).toBe("builder");
@@ -263,7 +282,7 @@ describe("studioBuilder", () => {
     it("writes the draft into the active block", async () => {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
 
         studioBuilder.writeDraft(block.id, DRAFT);
 
@@ -274,7 +293,7 @@ describe("studioBuilder", () => {
     it("gives the compiled query of the block", async () => {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         studioBuilder.writeDraft(block.id, DRAFT);
 
         const read = studioBuilder.block();
@@ -286,7 +305,7 @@ describe("studioBuilder", () => {
     it("converts the query like the SQL tab", async () => {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         studioBuilder.writeDraft(block.id, DRAFT);
 
         const compiled = workspace.activeBlock!.compiled!;
@@ -296,7 +315,7 @@ describe("studioBuilder", () => {
     it("refuses a write after the active block changed", async () => {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         workspace.addBlock();
 
         expect(() => studioBuilder.writeDraft(block.id, DRAFT)).toThrow(ToolError);
@@ -308,13 +327,15 @@ describe("studioBuilder", () => {
     it("gives the page error after the workbench detaches", async () => {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         for (const clear of clears.splice(0)) clear();
         const count = queryBlocks.all().length;
         const draft = JSON.stringify(workspace.activeBlock?.draft);
 
         expect(() => studioBuilder.writeDraft(block.id, DRAFT)).toThrow(PAGE_ERROR);
         await expect(studioBuilder.builderBlock()).rejects.toThrow(PAGE_ERROR);
+        await expect(studioBuilder.tableBlock(null)).rejects.toThrow(PAGE_ERROR);
+        expect(() => studioBuilder.pickTable(block.id, "t")).toThrow(PAGE_ERROR);
         expect(queryBlocks.all()).toHaveLength(count);
         expect(workspace.activeBlockId).toBe(block.id);
         expect(JSON.stringify(workspace.activeBlock?.draft)).toBe(draft);
@@ -329,10 +350,136 @@ describe("studioBuilder", () => {
         selectNode(nodeA.id);
         attach();
 
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
 
         expect(block.id).not.toBe(sqlBlock.id);
         expect(block.node).toEqual({ name: "Other", url: "https://other.test" });
+    });
+
+    it("tableBlock adds a block on another node and keeps the old block", async () => {
+        const nodeA = addStudioNode();
+        addNode({ name: "Other", url: "https://other.test" });
+        const first = workspace.addBlock();
+        await workspace.setBlockNode(first.id, nodeA);
+        attach();
+        studioBuilder.writeDraft(first.id, DRAFT);
+        const count = queryBlocks.all().length;
+
+        const block = await studioBuilder.tableBlock({ name: "Other", url: "https://other.test" });
+
+        expect(block.id).not.toBe(first.id);
+        expect(block.node).toEqual({ name: "Other", url: "https://other.test" });
+        expect(workspace.activeBlockId).toBe(block.id);
+        expect(queryBlocks.all()).toHaveLength(count + 1);
+        expect(queryBlocks.find(first.id)?.draft).toEqual(DRAFT);
+        expect(queryBlocks.find(first.id)?.node.url).toBe("https://ihm.test");
+    });
+
+    it("tableBlock keeps the block of the same node", async () => {
+        const nodeA = addStudioNode();
+        const first = workspace.addBlock();
+        await workspace.setBlockNode(first.id, nodeA);
+        attach();
+        const count = queryBlocks.all().length;
+
+        const block = await studioBuilder.tableBlock({ name: "IHM", url: "https://IHM.test/" });
+
+        expect(block.id).toBe(first.id);
+        expect(queryBlocks.all()).toHaveLength(count);
+    });
+
+    it("tableBlock gives a block with no node the asked node", async () => {
+        addStudioNode();
+        const other = addNode({ name: "Other", url: "https://other.test" });
+        const first = workspace.addBlock();
+        attach();
+        const count = queryBlocks.all().length;
+
+        const block = await studioBuilder.tableBlock({ name: other.name, url: other.url });
+
+        expect(block.id).toBe(first.id);
+        expect(block.node).toEqual({ name: "Other", url: "https://other.test" });
+        expect(queryBlocks.all()).toHaveLength(count);
+    });
+
+    it("tableBlock refuses a node that left Studio", async () => {
+        addStudioNode();
+        workspace.addBlock();
+        attach();
+        const count = queryBlocks.all().length;
+
+        await expect(
+            studioBuilder.tableBlock({ name: "Gone", url: "https://gone.test" })
+        ).rejects.toThrow("The node is no longer in Studio.");
+        expect(queryBlocks.all()).toHaveLength(count);
+    });
+
+    it("tableBlock adds no block when Studio has no node", async () => {
+        const sqlBlock = workspace.addBlock();
+        await workspace.setBlockMode(sqlBlock.id, "sql");
+        attach();
+        const count = queryBlocks.all().length;
+
+        await expect(studioBuilder.tableBlock(null)).rejects.toThrow(
+            "No Beacon node is selected. Ask the user to select a node in Studio."
+        );
+        expect(queryBlocks.all()).toHaveLength(count);
+    });
+
+    it("pickTable drops the coordinate pair and the result link", async () => {
+        const node = addStudioNode();
+        const first = workspace.addBlock();
+        await workspace.setBlockNode(first.id, node);
+        attach();
+        studioBuilder.writeDraft(first.id, DRAFT);
+        queryBlocks.update(first.id, {
+            coordinateColumns: { latitude: "lat", longitude: "lon" },
+            datasetKey: "old"
+        });
+
+        const picked = studioBuilder.pickTable(first.id, "argo");
+
+        expect(picked.id).toBe(first.id);
+        expect(picked.draft?.tableName).toBe("argo");
+        expect(picked.draft?.selectedFields).toEqual([]);
+        expect(picked.coordinateColumns).toBeNull();
+        expect(picked.compiled).toBeNull();
+        expect(queryBlocks.find(first.id)?.coordinateColumns).toBeNull();
+        expect(queryBlocks.find(first.id)?.datasetKey).toBeNull();
+    });
+
+    it("pickTable refuses another block", async () => {
+        addStudioNode();
+        attach();
+        await studioBuilder.tableBlock(null);
+
+        expect(() => studioBuilder.pickTable("gone", "argo")).toThrow(
+            "The active block changed. Call get_query again."
+        );
+    });
+
+    it("builderBlock on a SQL block adds no block", async () => {
+        addStudioNode();
+        const sqlBlock = workspace.addBlock();
+        await workspace.setBlockMode(sqlBlock.id, "sql");
+        attach();
+        const count = queryBlocks.all().length;
+
+        await expect(studioBuilder.builderBlock()).rejects.toThrow(SQL_BLOCK_ERROR);
+        expect(queryBlocks.all()).toHaveLength(count);
+        expect(workspace.activeBlockId).toBe(sqlBlock.id);
+    });
+
+    it("builderBlock with no block adds no block", async () => {
+        addStudioNode();
+        queryBlocks.clear();
+        attach();
+        expect(workspace.activeBlock).toBeNull();
+
+        await expect(studioBuilder.builderBlock()).rejects.toThrow(
+            "No table is selected. Call set_table first."
+        );
+        expect(queryBlocks.all()).toHaveLength(0);
     });
 
     it("writes SQL into a SQL block", async () => {
@@ -352,7 +499,7 @@ describe("studioBuilder", () => {
     it("refuses to write SQL into a builder block", async () => {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
 
         expect(() => studioBuilder.writeSql(block.id, "SELECT 1")).toThrow(
             "The block is not a SQL block. Call get_query again."
@@ -401,7 +548,7 @@ describe("studioBuilder", () => {
     it("the builder block keeps its draft", async () => {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         studioBuilder.writeDraft(block.id, DRAFT);
 
         studioBuilder.addSqlBlock("SELECT 1");
@@ -412,7 +559,7 @@ describe("studioBuilder", () => {
     it("block() maps the SQL text", async () => {
         addStudioNode();
         attach();
-        const builder = await studioBuilder.builderBlock();
+        const builder = await studioBuilder.tableBlock(null);
         expect(studioBuilder.block()?.sql).toBe("");
 
         studioBuilder.addSqlBlock("SELECT 1");
@@ -455,7 +602,7 @@ describe("studioBuilder", () => {
 
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         studioBuilder.writeDraft(block.id, FILTERED);
         const spy = vi.spyOn(SQLQueryBuilder, "toSQL").mockImplementation(() => {
             throw new Error("bad filter");
@@ -598,7 +745,7 @@ describe("studioBuilder.countRows", () => {
     async function filledBlock(draft: QueryDraft = FILTERED) {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         studioBuilder.writeDraft(block.id, draft);
         return block;
     }
@@ -622,7 +769,7 @@ describe("studioBuilder.countRows", () => {
         const other = addNode({ name: "Other", url: "https://other.test" });
         selectNode(current.id);
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         await workspace.setBlockNode(block.id, other);
         studioBuilder.writeDraft(block.id, FILTERED);
 
@@ -806,7 +953,7 @@ describe("studioBuilder preview", () => {
     async function filledBlock() {
         addStudioNode();
         attach();
-        const block = await studioBuilder.builderBlock();
+        const block = await studioBuilder.tableBlock(null);
         studioBuilder.writeDraft(block.id, FILTERED);
         return block;
     }

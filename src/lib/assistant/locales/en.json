@@ -14,6 +14,7 @@
         "networkError": "Studio cannot reach the model server. Check the base URL. A browser rule (CORS) can also block the request.",
         "badReply": "The model server sent a reply that Studio cannot read.",
         "empty": "Ask a question about your data.",
+        "warning": "The Beacon assistant can change your queries and plots. Work on a copy or a new block, and save your own queries and plot settings.",
         "placeholder": "Type a message",
         "send": "Send",
         "stop": "Stop",

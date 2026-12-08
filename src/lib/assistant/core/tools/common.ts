@@ -12,6 +12,13 @@ export function pageErrorView(view: "chart" | "map"): string {
 export const INCOMPLETE_ERROR =
     "The query is not complete. Select a table and at least one column.";
 
+export const SQL_BLOCK_ERROR =
+    "The active block is a SQL block. Use set_sql to change its SQL, or call set_table to start a builder query.";
+
+export const NO_NODE_ERROR = "No Beacon node is selected. Ask the user to select a node in Studio.";
+
+export const NO_TABLE_ERROR = "No table is selected. Call set_table first.";
+
 export function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
     return {
         type: "object",
@@ -41,5 +48,11 @@ export function resolveColumn(columns: ColumnInfo[], table: string, name: string
 export function requireWorkbench(builder: BuilderHost): void {
     if (builder.page() !== "workbench") {
         throw new ToolError(PAGE_ERROR);
+    }
+}
+
+export function requirePage(builder: BuilderHost): void {
+    if (!builder.page()) {
+        throw new ToolError("Open a Studio page first.");
     }
 }

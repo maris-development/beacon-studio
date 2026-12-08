@@ -63,6 +63,12 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
         builderBlock: async () => {
             throw new Error("not used");
         },
+        tableBlock: async () => {
+            throw new Error("not used");
+        },
+        pickTable: () => {
+            throw new Error("not used");
+        },
         writeDraft: () => {},
         querySql: (compiled) => `SQL of ${JSON.stringify(compiled)}`,
         countRows: async () => ({ count: 0, seconds: 0 }),
@@ -212,6 +218,7 @@ describe("preview_query", () => {
     it("offers preview_query on the workbench only", () => {
         const host = {
             node: () => NODE,
+            nodes: () => [NODE],
             tables: async () => [],
             tableSchema: async () => ({}),
             datasets: async () => [],

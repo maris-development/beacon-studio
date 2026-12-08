@@ -25,6 +25,7 @@ const FIELDS: Record<string, unknown> = {
 };
 const HOST: StudioHost = {
     node: () => NODE,
+    nodes: () => [NODE],
     tables: async () => ["ctd"],
     tableSchema: async () => {
         SCHEMA_CALLS.count++;
@@ -83,6 +84,12 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
         page: () => (options.page === undefined ? "workbench" : options.page),
         block: () => sequence[Math.min(calls++, sequence.length - 1)],
         builderBlock: async () => {
+            throw new Error("not used");
+        },
+        tableBlock: async () => {
+            throw new Error("not used");
+        },
+        pickTable: () => {
             throw new Error("not used");
         },
         writeDraft: () => {},

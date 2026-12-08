@@ -1,12 +1,11 @@
 import { dataTypeToString } from "@/beacon-api/data-type";
 import type { CompiledQuery } from "@/beacon-api/types";
 import { resolveCoordinateColumns, ringBounds, type CoordinatePair } from "@/geo/spatial-selection";
-import { compileDraft, makeEmptyDraft, type QueryDraft } from "@/query/draft";
+import { compileDraft, type QueryDraft } from "@/query/draft";
 import {
     withBox,
     withColumnFilters,
     withColumns,
-    withTable,
     withTimeRange,
     describeFilter,
     type EditResult,
@@ -18,10 +17,20 @@ import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../registry";
 import type { ColumnInfo } from "../table-schema";
 import type { AssistantPermissions } from "../types";
-import { INCOMPLETE_ERROR, requireWorkbench, resolveColumn, strictObject } from "./common";
+import {
+    INCOMPLETE_ERROR,
+    NO_NODE_ERROR,
+    NO_TABLE_ERROR,
+    requirePage,
+    requireWorkbench,
+    resolveColumn,
+    SQL_BLOCK_ERROR,
+    strictObject
+} from "./common";
 import { columnValuesTools, metadataTools, resolveTable } from "./metadata";
+import { NODE_PARAM, nodeTools, pickNode } from "./nodes";
 import { previewTools } from "./preview";
-import { sqlTools } from "./sql";
+import { sqlReadTools, sqlTools } from "./sql";
 import { viewTools } from "./views";
 
 const MAX_COLUMNS = 100;
@@ -107,10 +116,10 @@ async function writeTarget(builder: BuilderHost): Promise<{ block: BuilderBlock;
     requireWorkbench(builder);
     const block = await builder.builderBlock();
     if (block.mode === "sql") {
-        throw new ToolError("The active block is a SQL block. Switch it to the builder first.");
+        throw new ToolError(SQL_BLOCK_ERROR);
     }
     if (!block.node) {
-        throw new ToolError("No Beacon node is selected. Ask the user to select a node in Studio.");
+        throw new ToolError(NO_NODE_ERROR);
     }
     return { block, node: block.node };
 }
@@ -118,7 +127,7 @@ async function writeTarget(builder: BuilderHost): Promise<{ block: BuilderBlock;
 async function tableTarget(builder: BuilderHost): Promise<Target> {
     const { block, node } = await writeTarget(builder);
     if (!block.draft || block.draft.tableName === "") {
-        throw new ToolError("No table is selected. Call set_table first.");
+        throw new ToolError(NO_TABLE_ERROR);
     }
     return { block, node, draft: block.draft };
 }
@@ -158,20 +167,8 @@ function readText(value: unknown): string | null {
     return null;
 }
 
-/** The tools that read and edit the query of the active Data Explorer block. */
-export function builderTools(
-    host: StudioHost,
-    builder: BuilderHost,
-    cache: MetadataCache,
-    permissions: AssistantPermissions
-): ToolEntry[] {
-    // The block that the tool read is old after a write, so read the compiled query again.
-    const describeWritten = (
-        block: BuilderBlock,
-        draft: QueryDraft,
-        pair: CoordinatePair | null
-    ): object => describeQuery(block, draft, pair, builder.block()?.compiled ?? null);
-
+/** The tools that read the query of the active block, on every page with a block. */
+export function queryReadTools(builder: BuilderHost): ToolEntry[] {
     const getQuery: ToolEntry = {
         name: "get_query",
         description:
@@ -179,7 +176,7 @@ export function builderTools(
         parameters: strictObject({}),
         readOnly: true,
         async run() {
-            requireWorkbench(builder);
+            requirePage(builder);
             const block = builder.block();
             if (!block) {
                 return { node: null, block: null, mode: "builder", table: null, pending: true };
@@ -194,7 +191,7 @@ export function builderTools(
         parameters: strictObject({}),
         readOnly: true,
         async run() {
-            requireWorkbench(builder);
+            requirePage(builder);
             const block = builder.block();
             if (block?.mode === "sql") {
                 throw new ToolError(
@@ -207,6 +204,23 @@ export function builderTools(
             return { sql: builder.querySql(block.compiled) };
         }
     };
+
+    return [getQuery, getQuerySql];
+}
+
+/** The tools that count rows and edit the query of the active Data Explorer block. */
+export function builderTools(
+    host: StudioHost,
+    builder: BuilderHost,
+    cache: MetadataCache,
+    permissions: AssistantPermissions
+): ToolEntry[] {
+    // The block that the tool read is old after a write, so read the compiled query again.
+    const describeWritten = (
+        block: BuilderBlock,
+        draft: QueryDraft,
+        pair: CoordinatePair | null
+    ): object => describeQuery(block, draft, pair, builder.block()?.compiled ?? null);
 
     const countRows: ToolEntry = {
         name: "count_rows",
@@ -237,15 +251,25 @@ export function builderTools(
     const setTable: ToolEntry = {
         name: "set_table",
         description:
-            "Select the table of the active query. This removes the columns, filters and area.",
-        parameters: strictObject({ table_name: { type: "string", minLength: 1 } }),
+            "Select the table of the active query. This removes the columns, filters and area. A SQL block or another node keeps its block: Studio starts a new block.",
+        parameters: strictObject({
+            table_name: { type: "string", minLength: 1 },
+            node: NODE_PARAM
+        }),
         readOnly: false,
         async run(args) {
-            const { block, node } = await writeTarget(builder);
-            const table = resolveTable(await cache.tables(node), String(args.table_name));
-            const draft = withTable(block.draft ?? makeEmptyDraft(), table);
-            builder.writeDraft(block.id, draft, null);
-            return describeWritten(block, draft, null);
+            requireWorkbench(builder);
+            let node: HostNode | null = null;
+            if (args.node !== null) {
+                node = pickNode(host, args.node);
+            }
+            const block = await builder.tableBlock(node);
+            if (!block.node) {
+                throw new ToolError(NO_NODE_ERROR);
+            }
+            const table = resolveTable(await cache.tables(block.node), String(args.table_name));
+            const picked = builder.pickTable(block.id, table);
+            return describeQuery(picked, picked.draft, picked.coordinateColumns, picked.compiled);
         }
     };
 
@@ -357,26 +381,30 @@ export function builderTools(
         }
     };
 
-    const reads = [getQuery, getQuerySql];
+    const reads: ToolEntry[] = [];
     if (permissions.count) {
         reads.push(countRows);
     }
     return [...reads, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
 }
 
-/** The tools of one turn: metadata always, builder tools only on the workbench. */
+/** The tools of one turn: metadata always, query reads on every page, writes only on the workbench. */
 export function toolsForPage(
     host: StudioHost,
     builder: BuilderHost,
     cache: MetadataCache,
     permissions: AssistantPermissions
 ): ToolEntry[] {
-    const tools = metadataTools(host, cache);
+    const tools = [...metadataTools(host, cache), ...nodeTools(host)];
     if (permissions.statistics) {
         tools.push(...columnValuesTools(host, cache));
     }
     if (builder.page()) {
-        tools.push(...viewTools(builder, cache));
+        tools.push(
+            ...viewTools(builder, cache),
+            ...queryReadTools(builder),
+            ...sqlReadTools(builder)
+        );
     }
     if (builder.page() !== "workbench") {
         return tools;

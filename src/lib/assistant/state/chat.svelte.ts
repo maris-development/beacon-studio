@@ -18,7 +18,7 @@ import {
 import { activePageId, studioBuilder, studioHost } from "../host/studio-host";
 import type { AssistantMessageKey } from "../i18n";
 import { assistantConfig } from "./config";
-import { getToken } from "./key-store";
+import { getToken, restoreToken } from "./key-store";
 
 export type MessageState = "done" | "streaming" | "stopped" | "failed";
 export type ChatError = { key: AssistantMessageKey } | { text: string };
@@ -54,6 +54,7 @@ export interface Toolkit {
 }
 
 export interface ChatDeps {
+    prepare(): Promise<void>;
     makeProvider(): Provider | null;
     systemPrompt(): string;
     toolkit(): Toolkit | null;
@@ -101,6 +102,7 @@ export class AssistantChat {
     private controller: AbortController | null = null;
     private stopped = false;
     private counter = 0;
+    private callCounter = 0;
     // The model transcript of earlier turns, with tool messages, without the system message.
     private transcript: ChatMessage[] = [];
     private generation = 0;
@@ -145,41 +147,59 @@ export class AssistantChat {
         this.messages.push(this.make("assistant", "", "streaming"));
         const reply = this.messages[this.messages.length - 1];
 
-        const provider = this.deps.makeProvider();
-        if (!provider) {
-            reply.state = "failed";
-            reply.error = { key: "chat.noProvider" };
-            return;
-        }
-
         const generation = this.generation;
         const controller = new AbortController();
+        const userMessage: ChatMessage = { role: "user", content: trimmed };
+        this.busy = true;
+        // A Stop during prepare must reach this send.
         this.controller = controller;
         this.stopped = false;
-        this.busy = true;
-        const toolkit = this.deps.toolkit();
-        let tools: ToolDefinition[] | undefined;
-        if (toolkit && toolkit.definitions.length > 0) {
-            tools = toolkit.definitions;
-        }
-        const userMessage: ChatMessage = { role: "user", content: trimmed };
-        const messages: ChatMessage[] = [
-            { role: "system", content: this.deps.systemPrompt() },
-            ...this.transcript,
-            userMessage
-        ];
+        let toolkit: Toolkit | null = null;
         let stepText = "";
         try {
+            try {
+                await this.deps.prepare();
+            } catch {
+                // Without a restored token the provider goes without one.
+            }
+            if (controller.signal.aborted) {
+                this.finishStopped(reply, userMessage, generation, "");
+                return;
+            }
+            const provider = this.deps.makeProvider();
+            if (!provider) {
+                reply.state = "failed";
+                reply.error = { key: "chat.noProvider" };
+                return;
+            }
+
+            // The first list only serves the loop check for tool call text. Each model call asks again.
+            toolkit = this.deps.toolkit();
+            const firstTools = toolkit?.definitions ?? [];
+            // The system message is a placeholder. Each model call replaces it.
+            const messages: ChatMessage[] = [
+                { role: "system", content: "" },
+                ...this.transcript,
+                userMessage
+            ];
             const result = await runLoop(messages, {
-                tools: tools ?? [],
+                tools: firstTools,
                 callModel: async (history, _onText, options) => {
                     let offered: ToolDefinition[] | undefined;
                     if (options.tools) {
-                        offered = tools;
+                        // The page can change between steps, so the tools follow it.
+                        toolkit = this.deps.toolkit();
+                        if (toolkit && toolkit.definitions.length > 0) {
+                            offered = toolkit.definitions;
+                        }
                     }
+                    const request: ChatMessage[] = [
+                        { role: "system", content: this.deps.systemPrompt() },
+                        ...history.slice(1)
+                    ];
                     const step = await this.callModel(
                         provider,
-                        history,
+                        request,
                         offered,
                         controller.signal,
                         reply
@@ -192,15 +212,20 @@ export class AssistantChat {
                     return step;
                 },
                 runTool: (call) => {
-                    if (!toolkit) {
+                    const current = toolkit;
+                    if (!current) {
                         return Promise.resolve(NO_TOOLS);
                     }
                     const approve = (request: ApprovalRequest) =>
                         this.requestApproval(reply, call.id, request);
                     return untilAborted(
-                        toolkit.run(call, controller.signal, approve),
+                        current.run(call, controller.signal, approve),
                         controller.signal
                     );
+                },
+                callId: () => {
+                    this.callCounter += 1;
+                    return `call_${this.callCounter}`;
                 },
                 onEvent: (event) => this.onEvent(reply, event)
             });
@@ -406,7 +431,7 @@ function currentSystemPrompt(): string {
 // One cache for each page load. It keys every entry by the node URL.
 const metadataCache = new MetadataCache(studioHost);
 
-// The tools follow the page, so each user message gets a new toolkit.
+// The tools follow the page, so each model call gets a new toolkit.
 function makeToolkit(): Toolkit {
     const entries = toolsForPage(
         studioHost,
@@ -426,6 +451,7 @@ function makeToolkit(): Toolkit {
 }
 
 export const assistantChat = new AssistantChat({
+    prepare: restoreToken,
     makeProvider,
     systemPrompt: currentSystemPrompt,
     toolkit: makeToolkit

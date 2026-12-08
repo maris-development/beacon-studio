@@ -30,7 +30,9 @@ describe("systemPrompt", () => {
 
     it("names the node", () => {
         const text = systemPrompt({ appName: "X", answerLanguage: null, node: NODE, page: null });
-        expect(text).toContain("Current Beacon node: IHM (https://ihm.test).");
+        expect(text).toContain(
+            "Default Beacon node (the node of the active query): IHM (https://ihm.test)."
+        );
         expect(text).toContain("Never guess a table or column name.");
         expect(text).not.toContain("You have no tools yet");
     });
@@ -68,15 +70,22 @@ describe("systemPrompt", () => {
         expect(text).not.toContain("ask the user to open the Data Explorer");
     });
 
-    it("asks for the Data Explorer elsewhere", () => {
-        for (const page of [null, "map"] as const) {
+    it("names the read tools off the workbench", () => {
+        for (const page of ["map", "chart"] as const) {
             const text = systemPrompt({ appName: "X", answerLanguage: null, node: NODE, page });
             expect(text).toContain(
-                "To change a query, ask the user to open the Data Explorer. You cannot run a query yourself."
+                "Call get_query or get_sql to read the active query. To change a query, ask the user to open the Data Explorer. You cannot run a query yourself."
             );
             expect(text).not.toContain("Call get_query first.");
-            expect(text).not.toContain("You cannot run queries or change the query builder yet.");
         }
+    });
+
+    it("asks for the Data Explorer with no page", () => {
+        const text = systemPrompt({ appName: "X", answerLanguage: null, node: NODE, page: null });
+        expect(text).toContain(
+            "To change a query, ask the user to open the Data Explorer. You cannot run a query yourself."
+        );
+        expect(text).not.toContain("get_query");
     });
 });
 

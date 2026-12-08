@@ -15,7 +15,10 @@ export interface DatasetRow {
 
 /** What the assistant tools need from Studio. Only `host/` implements it. */
 export interface StudioHost {
+    /** The default node: the node of the active query. */
     node(): HostNode | null;
+    /** All nodes in Studio. */
+    nodes(): HostNode[];
     tables(node: HostNode): Promise<string[]>;
     tableSchema(node: HostNode, table: string): Promise<unknown>;
     functions(node: HostNode): Promise<unknown>;
@@ -48,7 +51,12 @@ export interface BuilderBlock {
 export interface BuilderHost {
     page(): PageId | null;
     block(): BuilderBlock | null;
+    /** The active builder block. Adds no block: throws on no block and on a SQL block. */
     builderBlock(): Promise<BuilderBlock>;
+    /** The block for a new table: a new block for no block, a SQL block or another node. */
+    tableBlock(node: HostNode | null): Promise<BuilderBlock>;
+    /** Picks the table of the active block as the user does, and returns the block after the write. */
+    pickTable(blockId: string, table: string): BuilderBlock;
     writeDraft(blockId: string, draft: QueryDraft, pair?: CoordinatePair | null): void;
     querySql(compiled: CompiledQuery): string;
     /** Counts the rows of the active block on its node. */

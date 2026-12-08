@@ -6,9 +6,11 @@ import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "..
 import { MetadataCache } from "../../metadata-cache";
 import { runToolCall, ToolError, type ToolContext } from "../../registry";
 import type { AssistantPermissions } from "../../types";
-import { builderTools, toolsForPage } from "../builder";
+import { builderTools, queryReadTools, toolsForPage } from "../builder";
+import { SQL_BLOCK_ERROR } from "../common";
 
 const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
+const DEV: HostNode = { name: "DEV", url: "https://dev.test" };
 
 const COLUMNS = [
     { name: "Latitude", type: "Float64" },
@@ -20,6 +22,7 @@ const COLUMNS = [
 
 const host: StudioHost = {
     node: () => NODE,
+    nodes: () => [NODE, DEV],
     tables: async () => ["ctd", "argo"],
     tableSchema: async () => ({
         fields: COLUMNS.map((column) => ({
@@ -83,7 +86,10 @@ function makeBuilder(
 ) {
     const writes: Write[] = [];
     const counts: string[] = [];
+    const tableBlocks: (HostNode | null)[] = [];
+    const picks: [string, string][] = [];
     let builderBlockCalls = 0;
+    let added = 0;
     const builder: BuilderHost = {
         page: () => page,
         block: () => block,
@@ -92,6 +98,29 @@ function makeBuilder(
             if (!block) {
                 throw new Error("no block");
             }
+            return block;
+        },
+        // The rule of Studio: a SQL block or another node gets a new block.
+        tableBlock: async (node) => {
+            tableBlocks.push(node);
+            const other = node !== null && block?.node?.url !== node.url;
+            if (!block || block.mode === "sql" || other) {
+                added += 1;
+                block = makeBlock({ id: `new${added}`, node: node ?? block?.node ?? NODE });
+            }
+            return block;
+        },
+        pickTable: (id, table) => {
+            picks.push([id, table]);
+            if (!block) {
+                throw new Error("no block");
+            }
+            block = {
+                ...block,
+                draft: { ...emptyDraft(), tableName: table },
+                coordinateColumns: null,
+                compiled: null
+            };
             return block;
         },
         writeDraft: (id, draft, ...rest) => {
@@ -114,11 +143,22 @@ function makeBuilder(
         setChart: () => {},
         setMapCamera: () => {}
     };
-    return { builder, writes, counts, builderBlockCalls: () => builderBlockCalls };
+    return {
+        builder,
+        writes,
+        counts,
+        tableBlocks,
+        picks,
+        builderBlockCalls: () => builderBlockCalls,
+        added: () => added
+    };
 }
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}) {
-    const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
+    const tools = [
+        ...queryReadTools(builder),
+        ...builderTools(host, builder, new MetadataCache(host), COUNT_ON)
+    ];
     const ctx: ToolContext = {
         permissions: COUNT_ON,
         signal: new AbortController().signal,
@@ -160,11 +200,51 @@ function filledDraft(): QueryDraft {
 }
 
 describe("builder tools", () => {
-    it("gives the page error off the workbench", async () => {
-        const { builder, writes } = makeBuilder(makeBlock(), "map");
+    it("reads the query off the workbench", async () => {
+        const { builder } = makeBuilder(makeBlock(), "map");
+        const result = await run(builder, "get_query");
+        expect(result.ok).toBe(true);
+        expect(result.body.mode).toBe("builder");
+    });
+
+    it("gives the page error with no page", async () => {
+        const { builder } = makeBuilder(makeBlock(), null);
+        for (const name of ["get_query", "get_query_sql"]) {
+            const result = await run(builder, name);
+            expect(result.ok).toBe(false);
+            expect(result.body.error).toBe("Open a Studio page first.");
+        }
+    });
+
+    it("offers the read tools on the chart page and no write tool", () => {
+        const cache = new MetadataCache(host);
+        const names = toolsForPage(host, makeBuilder(makeBlock(), "chart").builder, cache, {
+            ...COUNT_ON,
+            sql: true
+        }).map((tool) => tool.name);
+        for (const name of ["get_query", "get_query_sql", "get_sql", "show_view"]) {
+            expect(names).toContain(name);
+        }
+        for (const name of ["set_table", "set_columns", "count_rows", "set_sql", "preview_query"]) {
+            expect(names).not.toContain(name);
+        }
+    });
+
+    it("reads the query of the block on the chart page", async () => {
+        const { builder } = makeBuilder(
+            makeBlock({ draft: filledDraft(), compiled: COMPILED }),
+            "chart"
+        );
+        const result = await run(builder, "get_query");
+        expect(result.ok).toBe(true);
+        expect(result.body.table).toBe("ctd");
+        expect(result.body.mode).toBe("builder");
+    });
+
+    it("gives the page error for a write off the workbench", async () => {
+        const { builder, writes, picks, tableBlocks } = makeBuilder(makeBlock(), "map");
         for (const [name, args] of [
-            ["get_query", {}],
-            ["set_table", { table_name: "ctd" }],
+            ["set_table", { table_name: "ctd", node: null }],
             ["set_columns", { columns: ["TEMP"] }]
         ] as const) {
             const result = await run(builder, name, args);
@@ -174,6 +254,8 @@ describe("builder tools", () => {
             );
         }
         expect(writes).toEqual([]);
+        expect(picks).toEqual([]);
+        expect(tableBlocks).toEqual([]);
     });
 
     it("reads an empty query", async () => {
@@ -235,12 +317,11 @@ describe("builder tools", () => {
         }
     });
 
-    it("gives the page error for get_query_sql off the workbench", async () => {
+    it("returns the SQL of the block on the map page", async () => {
         const { builder } = makeBuilder(makeBlock({ compiled: COMPILED }), "map");
         const result = await run(builder, "get_query_sql");
-        expect(result.body.error).toBe(
-            "Open the Data Explorer (/queries/workbench) to change the query."
-        );
+        expect(result.ok).toBe(true);
+        expect(result.body).toEqual({ sql: `SQL of ${JSON.stringify(COMPILED)}` });
     });
 
     it("gives a pending query when there is no block", async () => {
@@ -292,32 +373,92 @@ describe("builder tools", () => {
 
     it("sets a table and drops the pair", async () => {
         const pair: CoordinatePair = { latitude: "a", longitude: "b" };
-        const { builder, writes } = makeBuilder(
+        const { builder, picks } = makeBuilder(
             makeBlock({ draft: filledDraft(), coordinateColumns: pair })
         );
-        const result = await run(builder, "set_table", { table_name: "argo" });
+        const result = await run(builder, "set_table", { table_name: "argo", node: null });
         expect(result.ok).toBe(true);
-        expect(writes.length).toBe(1);
-        expect(writes[0].draft.tableName).toBe("argo");
-        expect(writes[0].draft.selectedFields).toEqual([]);
-        expect(writes[0].args).toEqual([null]);
+        expect(picks).toEqual([["b1", "argo"]]);
         expect(result.body.table).toBe("argo");
+        expect(result.body.columns).toEqual([]);
         expect(result.body.coordinate_columns).toBeNull();
     });
 
-    it("sets a table on a block with no draft", async () => {
-        const { builder, writes } = makeBuilder(makeBlock({ draft: null }));
-        const result = await run(builder, "set_table", { table_name: "CTD" });
+    it("picks the table through pickTable", async () => {
+        const { builder, writes, picks, tableBlocks } = makeBuilder(makeBlock());
+        const result = await run(builder, "set_table", { table_name: "ctd", node: null });
         expect(result.ok).toBe(true);
-        expect(writes[0].draft.tableName).toBe("ctd");
+        expect(tableBlocks).toEqual([null]);
+        expect(picks).toEqual([["b1", "ctd"]]);
+        expect(writes).toEqual([]);
+    });
+
+    it("starts a block on another node", async () => {
+        const { builder, tableBlocks, picks, added } = makeBuilder(makeBlock());
+        const result = await run(builder, "set_table", { table_name: "ctd", node: "DEV" });
+        expect(result.ok).toBe(true);
+        expect(tableBlocks).toEqual([{ name: "DEV", url: "https://dev.test" }]);
+        expect(added()).toBe(1);
+        expect(picks).toEqual([["new1", "ctd"]]);
+        expect(result.body.node).toBe("DEV");
+    });
+
+    it("keeps the block for its own node", async () => {
+        const { builder, tableBlocks, picks, added } = makeBuilder(
+            makeBlock({ draft: filledDraft() })
+        );
+        const result = await run(builder, "set_table", { table_name: "argo", node: "IHM" });
+        expect(result.ok).toBe(true);
+        expect(tableBlocks).toEqual([NODE]);
+        expect(added()).toBe(0);
+        expect(picks).toEqual([["b1", "argo"]]);
+    });
+
+    it("starts a builder block next to a SQL block", async () => {
+        const { builder, picks, added } = makeBuilder(makeBlock({ mode: "sql", draft: null }));
+        const result = await run(builder, "set_table", { table_name: "ctd", node: null });
+        expect(result.ok).toBe(true);
+        expect(added()).toBe(1);
+        expect(picks).toEqual([["new1", "ctd"]]);
+        expect(result.body.mode).toBe("builder");
+    });
+
+    it("refuses an unknown node before it starts a block", async () => {
+        const { builder, tableBlocks, picks } = makeBuilder(makeBlock());
+        const result = await run(builder, "set_table", { table_name: "ctd", node: "nope" });
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toContain('Unknown node "nope"');
+        expect(tableBlocks).toEqual([]);
+        expect(picks).toEqual([]);
+    });
+
+    it("tells the model that Studio starts a new block", () => {
+        const tools = builderTools(
+            host,
+            makeBuilder(makeBlock()).builder,
+            new MetadataCache(host),
+            PERMISSIONS
+        );
+        const tool = tools.find((entry) => entry.name === "set_table");
+        expect(tool?.description).toContain(
+            "A SQL block or another node keeps its block: Studio starts a new block."
+        );
+    });
+
+    it("sets a table on a block with no draft", async () => {
+        const { builder, picks } = makeBuilder(makeBlock({ draft: null }));
+        const result = await run(builder, "set_table", { table_name: "CTD", node: null });
+        expect(result.ok).toBe(true);
+        expect(picks).toEqual([["b1", "ctd"]]);
     });
 
     it("refuses an unknown table", async () => {
-        const { builder, writes } = makeBuilder(makeBlock());
-        const result = await run(builder, "set_table", { table_name: "nope" });
+        const { builder, writes, picks } = makeBuilder(makeBlock());
+        const result = await run(builder, "set_table", { table_name: "nope", node: null });
         expect(result.ok).toBe(false);
         expect(result.body.error).toContain('Unknown table "nope"');
         expect(writes).toEqual([]);
+        expect(picks).toEqual([]);
     });
 
     it("resolves a column name case-insensitively", async () => {
@@ -427,13 +568,16 @@ describe("builder tools", () => {
         expect(writes).toEqual([]);
     });
 
-    it("refuses a SQL block on a write", async () => {
-        const { builder } = makeBuilder(makeBlock({ mode: "sql", draft: null }));
-        const result = await run(builder, "set_table", { table_name: "ctd" });
+    it("refuses set_columns on a SQL block and adds no block", async () => {
+        const { builder, writes, added } = makeBuilder(makeBlock({ mode: "sql", draft: null }));
+        const result = await run(builder, "set_columns", { columns: ["TEMP"] });
         expect(result.ok).toBe(false);
-        expect(result.body.error).toBe(
-            "The active block is a SQL block. Switch it to the builder first."
+        expect(result.body.error).toBe(SQL_BLOCK_ERROR);
+        expect(SQL_BLOCK_ERROR).toBe(
+            "The active block is a SQL block. Use set_sql to change its SQL, or call set_table to start a builder query."
         );
+        expect(added()).toBe(0);
+        expect(writes).toEqual([]);
     });
 
     it("reads an antimeridian box back", async () => {
@@ -459,14 +603,17 @@ describe("builder tools", () => {
         expect(writes).toEqual([]);
     });
 
-    it("marks only the get tools as read-only", () => {
+    it("marks only the read tools as read-only", () => {
         const { builder } = makeBuilder(makeBlock());
         const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
         expect(tools.filter((tool) => tool.readOnly).map((tool) => tool.name)).toEqual([
-            "get_query",
-            "get_query_sql",
             "count_rows"
         ]);
+        expect(queryReadTools(builder).map((tool) => tool.name)).toEqual([
+            "get_query",
+            "get_query_sql"
+        ]);
+        expect(queryReadTools(builder).every((tool) => tool.readOnly)).toBe(true);
     });
 
     it("offers count_rows only with the permission", () => {
@@ -478,7 +625,7 @@ describe("builder tools", () => {
         expect(names("workbench", PERMISSIONS)).not.toContain("count_rows");
         expect(names("map", COUNT_ON)).not.toContain("count_rows");
         const withCount = names("workbench", COUNT_ON);
-        expect(withCount.indexOf("count_rows")).toBe(withCount.indexOf("get_query_sql") + 1);
+        expect(withCount.indexOf("count_rows")).toBe(withCount.indexOf("get_sql") + 1);
         const tool = toolsForPage(host, makeBuilder(makeBlock()).builder, cache, COUNT_ON).find(
             (entry) => entry.name === "count_rows"
         );
@@ -581,15 +728,16 @@ describe("builder tools", () => {
             "search_columns",
             "list_datasets",
             "list_functions",
+            "list_nodes",
             "show_view",
             "get_query",
             "get_query_sql",
+            "get_sql",
             "set_table",
             "set_columns",
             "set_column_filters",
             "set_time_range",
             "set_area",
-            "get_sql",
             "preview_query"
         ]);
         expect(onMap.map((tool) => tool.name)).toEqual([
@@ -598,8 +746,12 @@ describe("builder tools", () => {
             "search_columns",
             "list_datasets",
             "list_functions",
+            "list_nodes",
             "show_view",
-            "set_map_view"
+            "set_map_view",
+            "get_query",
+            "get_query_sql",
+            "get_sql"
         ]);
     });
 
@@ -613,14 +765,15 @@ describe("builder tools", () => {
         expect(names({ ...PERMISSIONS, sql: false })).not.toContain("set_sql");
     });
 
-    it("offers get_sql on the workbench only", () => {
+    it("offers get_sql on every page with a page only", () => {
         const cache = new MetadataCache(host);
-        const names = (page: PageId) =>
+        const names = (page: PageId | null) =>
             toolsForPage(host, makeBuilder(makeBlock(), page).builder, cache, PERMISSIONS).map(
                 (tool) => tool.name
             );
         expect(names("workbench")).toContain("get_sql");
-        expect(names("map")).not.toContain("get_sql");
+        expect(names("map")).toContain("get_sql");
+        expect(names(null)).not.toContain("get_sql");
     });
 
     it("tells the model that filters on one column are AND-joined", () => {

@@ -14,6 +14,7 @@
         "networkError": "Studio kan de modelserver niet bereiken. Controleer de basis-URL. Een browserregel (CORS) kan het verzoek ook blokkeren.",
         "badReply": "De modelserver stuurde een antwoord dat Studio niet kan lezen.",
         "empty": "Stel een vraag over je data.",
+        "warning": "De Beacon-assistent kan je queries en grafieken wijzigen. Werk op een kopie of een nieuw blok en bewaar je eigen queries en grafiekinstellingen.",
         "placeholder": "Typ een bericht",
         "send": "Verstuur",
         "stop": "Stop",

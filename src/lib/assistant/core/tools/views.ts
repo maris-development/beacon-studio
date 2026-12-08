@@ -2,7 +2,7 @@ import { isNumericDataType, isTemporalDataType } from "@/beacon-api/data-type";
 import type { BuilderBlock, BuilderHost, ViewId } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
 import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../registry";
-import { INCOMPLETE_ERROR, pageErrorView, strictObject } from "./common";
+import { INCOMPLETE_ERROR, NO_NODE_ERROR, pageErrorView, strictObject } from "./common";
 
 const CHANGED_ERROR = "The active block changed. Call get_query again.";
 
@@ -49,7 +49,7 @@ async function checkedColumns(
         throw new ToolError(INCOMPLETE_ERROR);
     }
     if (!block.node) {
-        throw new ToolError("No Beacon node is selected. Ask the user to select a node in Studio.");
+        throw new ToolError(NO_NODE_ERROR);
     }
     const selected = draft.selectedFields.map((field) => field.name);
     const columns: ChartColumns = {

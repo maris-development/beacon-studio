@@ -9,6 +9,7 @@ import { toolsForPage } from "../builder";
 import { columnValuesTools, metadataTools } from "../metadata";
 
 const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
+const DEV: HostNode = { name: "DEV", url: "https://dev.test" };
 
 interface FakeOptions {
     sql?: (sql: string) => PreviewRows;
@@ -23,7 +24,9 @@ interface FakeOptions {
 function makeHost(options: FakeOptions) {
     const datasetCalls: { pattern: string | null; limit: number }[] = [];
     const schemaCalls: string[] = [];
+    const schemaNodes: string[] = [];
     const sqlCalls: string[] = [];
+    const sqlNodes: string[] = [];
     const host: StudioHost = {
         node: () => {
             if (options.node === undefined) {
@@ -31,9 +34,11 @@ function makeHost(options: FakeOptions) {
             }
             return options.node;
         },
+        nodes: () => [NODE, DEV],
         tables: async () => options.tables ?? [],
-        tableSchema: async (_node, table) => {
+        tableSchema: async (node, table) => {
             schemaCalls.push(table);
+            schemaNodes.push(node.name);
             if (options.failing?.includes(table)) {
                 throw new Error("no schema");
             }
@@ -65,15 +70,16 @@ function makeHost(options: FakeOptions) {
             return rows;
         },
         functions: async () => options.functions ?? [],
-        runSql: async (_node, sql) => {
+        runSql: async (node, sql) => {
             sqlCalls.push(sql);
+            sqlNodes.push(node.name);
             if (!options.sql) {
                 throw new Error("no sql");
             }
             return options.sql(sql);
         }
     };
-    return { host, datasetCalls, schemaCalls, sqlCalls };
+    return { host, datasetCalls, schemaCalls, schemaNodes, sqlCalls, sqlNodes };
 }
 
 const ALL_ON: AssistantPermissions = {
@@ -237,6 +243,16 @@ describe("metadata tools", () => {
         expect(description.endsWith("y…")).toBe(true);
     });
 
+    it("describe_table reads the node that the model names", async () => {
+        const { host, schemaNodes } = makeHost({ tables: ["a"], columns: { a: [{ name: "x" }] } });
+
+        const result = await run(host, "describe_table", { node: "DEV", table_name: "a" });
+
+        expect(result.ok).toBe(true);
+        expect(result.body.node).toBe("DEV");
+        expect(schemaNodes).toEqual(["DEV"]);
+    });
+
     it("pages describe_table by 60", async () => {
         const columns = Array.from({ length: 70 }, (_, index) => ({ name: `c${index}` }));
         const { host } = makeHost({
@@ -312,6 +328,7 @@ describe("metadata tools", () => {
         ]);
         const byDescription = await run(host, "search_columns", { search: "time", types: null });
         expect(byDescription.body).toEqual({
+            node: "IHM",
             total_matches: 1,
             total_tables: 1,
             offset: 0,
@@ -429,6 +446,7 @@ describe("metadata tools", () => {
         const first = await run(host, "list_datasets", {});
         expect(datasetCalls[0]).toEqual({ pattern: null, limit: 20 });
         expect(first.body).toEqual({
+            node: "IHM",
             datasets: [{ path: "a/b.nc", format: "netcdf", size: 10 }],
             limit: 20
         });
@@ -499,6 +517,32 @@ describe("get_column_values", () => {
         );
         return { ok: outcome.ok, body: JSON.parse(outcome.content) };
     }
+
+    it("reads another node and names it on the approval card", async () => {
+        const requests: ApprovalRequest[] = [];
+        const { host, sqlNodes } = setup({
+            sql: () => ({
+                columns: ["min"],
+                kinds: ["other"],
+                rows: [{ min: 1 }],
+                truncated: false
+            })
+        });
+
+        const result = await runValues(
+            host,
+            { node: "DEV", table_name: "t", column: "a" },
+            async (request) => {
+                requests.push(request);
+                return true;
+            }
+        );
+
+        expect(result.ok).toBe(true);
+        expect(result.body.node).toBe("DEV");
+        expect(requests[0]).toMatchObject({ kind: "columnValues", node: "DEV" });
+        expect(sqlNodes).toEqual(["DEV", "DEV"]);
+    });
 
     it("writes the values of a date column as dates", async () => {
         const { host } = setup({
@@ -582,6 +626,7 @@ describe("get_column_values", () => {
         const result = await runValues(host, { table_name: "t", column: "a" });
         expect(result.ok).toBe(true);
         expect(result.body).toEqual({
+            node: "IHM",
             table: "t",
             column: "a",
             min: 1,

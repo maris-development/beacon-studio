@@ -3,7 +3,7 @@ import { hasRowFilter, readOnlyReason } from "@/sql/guard";
 import type { BuilderBlock, BuilderHost } from "../host-api";
 import { ToolError, type ToolEntry } from "../registry";
 import type { AssistantPermissions } from "../types";
-import { requireWorkbench, strictObject } from "./common";
+import { requirePage, requireWorkbench, strictObject } from "./common";
 
 const MAX_SQL_LENGTH = 20000;
 
@@ -22,8 +22,8 @@ function nodeName(block: BuilderBlock): string | null {
     return block.node.name;
 }
 
-/** The tools that read and write the SQL of a Data Explorer SQL block. */
-export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions): ToolEntry[] {
+/** The read tool for the SQL of the active block, on every page with a block. */
+export function sqlReadTools(builder: BuilderHost): ToolEntry[] {
     const getSql: ToolEntry = {
         name: "get_sql",
         description:
@@ -31,7 +31,7 @@ export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions
         parameters: strictObject({}),
         readOnly: true,
         async run() {
-            requireWorkbench(builder);
+            requirePage(builder);
             const block = builder.block();
             if (!block) {
                 throw new ToolError("No query block is open.");
@@ -44,7 +44,11 @@ export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions
             return { node: nodeName(block), block: block.name, mode: "sql", sql: block.sql };
         }
     };
+    return [getSql];
+}
 
+/** The tool that writes the SQL of a Data Explorer SQL block. */
+export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions): ToolEntry[] {
     const setSql: ToolEntry = {
         name: "set_sql",
         description:
@@ -90,7 +94,7 @@ export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions
         }
     };
 
-    const tools = [getSql];
+    const tools: ToolEntry[] = [];
     if (permissions.sql) {
         tools.push(setSql);
     }

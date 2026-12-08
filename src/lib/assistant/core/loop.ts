@@ -15,6 +15,7 @@ export interface LoopDeps {
         options: { tools: boolean }
     ): Promise<ChatResult>;
     runTool(call: ToolCall): Promise<ToolOutcome>;
+    callId(): string;
     onEvent(event: LoopEvent): void;
 }
 
@@ -78,7 +79,11 @@ export async function runLoop(
             (delta) => deps.onEvent({ type: "text", delta }),
             { tools: true }
         );
-        const calls = result.message.toolCalls ?? [];
+        // A provider id can be empty or repeat, so each call gets an id that is unique in the chat.
+        const calls = (result.message.toolCalls ?? []).map((item) => ({
+            ...item,
+            id: deps.callId()
+        }));
         const assistant: ChatMessage = { role: "assistant", content: result.message.content };
         if (calls.length > 0) {
             assistant.toolCalls = calls;

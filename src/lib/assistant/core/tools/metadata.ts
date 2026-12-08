@@ -1,12 +1,13 @@
 import { fnSignature } from "@/sql/completion";
 import { quoteIdent } from "@/sql/identifiers";
-import type { HostNode, StudioHost } from "../host-api";
+import type { StudioHost } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
 import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../registry";
 import { modelRows } from "../summarise";
 import type { ColumnInfo } from "../table-schema";
 import type { JsonSchema } from "../validate";
 import { resolveColumn } from "./common";
+import { NODE_PARAM, pickNode } from "./nodes";
 
 const TABLE_PAGE = 50;
 const COLUMN_PAGE = 60;
@@ -27,14 +28,6 @@ function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
         required: Object.keys(properties),
         additionalProperties: false
     };
-}
-
-function requireNode(host: StudioHost): HostNode {
-    const node = host.node();
-    if (!node) {
-        throw new ToolError("No Beacon node is selected. Ask the user to select a node in Studio.");
-    }
-    return node;
 }
 
 function cut(text: string): string {
@@ -134,16 +127,20 @@ function columnRow(column: ColumnInfo, allowed: boolean): object {
     );
 }
 
-/** The read-only tools that find tables, columns and datasets on the current node. */
+/** The read-only tools that find tables, columns and datasets on a node. */
 export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry[] {
     const listTables: ToolEntry = {
         name: "list_tables",
         description:
-            "List the tables of the current Beacon node, 50 per page. search matches the start of words in the table name and description.",
-        parameters: strictObject({ search: NULLABLE_STRING, offset: NULLABLE_OFFSET }),
+            "List the tables of a Beacon node, 50 per page. search matches the start of words in the table name and description.",
+        parameters: strictObject({
+            node: NODE_PARAM,
+            search: NULLABLE_STRING,
+            offset: NULLABLE_OFFSET
+        }),
         readOnly: true,
         async run(args, ctx) {
-            const node = requireNode(host);
+            const node = pickNode(host, args.node);
             const words = searchWords(args.search);
             const allowed = ctx.permissions.descriptions;
             const tables = await cache.tables(node);
@@ -177,13 +174,14 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
         description:
             "Get the columns of one table: name, type and description, 60 per page. search matches the start of words in the column name or description.",
         parameters: strictObject({
+            node: NODE_PARAM,
             table_name: { type: "string", minLength: 1 },
             search: NULLABLE_STRING,
             offset: NULLABLE_OFFSET
         }),
         readOnly: true,
         async run(args, ctx) {
-            const node = requireNode(host);
+            const node = pickNode(host, args.node);
             const table = resolveTable(await cache.tables(node), String(args.table_name));
             const schema = await cache.schema(node, table);
             const allowed = ctx.permissions.descriptions;
@@ -195,6 +193,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             const page = columns.slice(offset, offset + COLUMN_PAGE);
             return withDescription(
                 {
+                    node: node.name,
                     table,
                     total_columns: columns.length,
                     offset,
@@ -210,14 +209,15 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
     const listDatasets: ToolEntry = {
         name: "list_datasets",
         description:
-            "List the source files of the current Beacon node. pattern is a glob on the file path, for example **/*.nc.",
+            "List the source files of a Beacon node. pattern is a glob on the file path, for example **/*.nc.",
         parameters: strictObject({
+            node: NODE_PARAM,
             pattern: NULLABLE_STRING,
             limit: { type: ["integer", "null"], minimum: 1, maximum: MAX_DATASETS }
         }),
         readOnly: true,
         async run(args) {
-            const node = requireNode(host);
+            const node = pickNode(host, args.node);
             let limit = DEFAULT_DATASETS;
             if (typeof args.limit === "number") {
                 limit = args.limit;
@@ -227,22 +227,23 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 pattern = args.pattern.trim();
             }
             const datasets = await host.datasets(node, { pattern, limit });
-            return { datasets: datasets.slice(0, limit), limit };
+            return { node: node.name, datasets: datasets.slice(0, limit), limit };
         }
     };
 
     const searchColumns: ToolEntry = {
         name: "search_columns",
         description:
-            'Find columns in all tables of the current Beacon node, 50 per page. search matches the start of words in the column name or description. types matches the start of the column type. Give search, types or both. With both, a column must match both. Column names can be in any language, so find time or date columns with types ["Timestamp", "Date"] and no search.',
+            'Find columns in all tables of a Beacon node, 50 per page. search matches the start of words in the column name or description. types matches the start of the column type. Give search, types or both. With both, a column must match both. Column names can be in any language, so find time or date columns with types ["Timestamp", "Date"] and no search.',
         parameters: strictObject({
+            node: NODE_PARAM,
             search: NULLABLE_STRING,
             types: { type: ["array", "null"], items: { type: "string" }, maxItems: MAX_TYPES },
             offset: NULLABLE_OFFSET
         }),
         readOnly: true,
         async run(args, ctx) {
-            const node = requireNode(host);
+            const node = pickNode(host, args.node);
             const words = searchWords(args.search);
             const types = typePrefixes(args.types);
             if (words.length === 0 && types.length === 0) {
@@ -277,6 +278,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 group.columns.push(columnRow(column, allowed));
             }
             return {
+                node: node.name,
                 total_matches: found.length,
                 total_tables: new Set(found.map((match) => match.table)).size,
                 offset,
@@ -291,10 +293,14 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
         name: "list_functions",
         description:
             'List the SQL functions that the Beacon node allows, with their signatures. Use search to find a function, for example search "year" or "date". Use only these functions in SQL.',
-        parameters: strictObject({ search: NULLABLE_STRING, offset: NULLABLE_OFFSET }),
+        parameters: strictObject({
+            node: NODE_PARAM,
+            search: NULLABLE_STRING,
+            offset: NULLABLE_OFFSET
+        }),
         readOnly: true,
         async run(args) {
-            const node = requireNode(host);
+            const node = pickNode(host, args.node);
             const words = searchWords(args.search);
             const functions = await cache.functions(node);
             const all = functions
@@ -335,6 +341,7 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
         description:
             "Read the min, max, null count and the 20 most common values of one column. The user must approve each run. Only with column statistics allowed.",
         parameters: strictObject({
+            node: NODE_PARAM,
             table_name: { type: "string", minLength: 1 },
             column: { type: "string", minLength: 1 }
         }),
@@ -344,7 +351,7 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
             if (!ctx.permissions.statistics) {
                 throw new ToolError("Column statistics are off in the assistant settings.");
             }
-            const node = requireNode(host);
+            const node = pickNode(host, args.node);
             const table = resolveTable(await cache.tables(node), String(args.table_name));
             const schema = await cache.schema(node, table);
             const column = resolveColumn(schema.columns, table, String(args.column));
@@ -362,6 +369,7 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
             const top = await host.runSql(node, statements[1], ctx.signal);
             const summary = modelRows(stats.rows, 1, stats.columns, stats.kinds)[0] ?? {};
             return {
+                node: node.name,
                 table,
                 column: column.name,
                 min: summary.min ?? null,

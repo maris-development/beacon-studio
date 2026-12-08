@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BuilderBlock, BuilderHost, HostNode, PageId } from "../../host-api";
 import { runToolCall, type ToolContext } from "../../registry";
 import type { AssistantPermissions } from "../../types";
-import { guardReasonText, sqlTools } from "../sql";
+import { guardReasonText, sqlReadTools, sqlTools } from "../sql";
 
 const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
 
@@ -42,6 +42,12 @@ function makeBuilder(
         builderBlock: async () => {
             throw new Error("not used");
         },
+        tableBlock: async () => {
+            throw new Error("not used");
+        },
+        pickTable: () => {
+            throw new Error("not used");
+        },
         writeDraft: () => {},
         querySql: () => "",
         countRows: async () => ({ count: 0, seconds: 0 }),
@@ -64,7 +70,7 @@ function makeBuilder(
 }
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}, permissions = SQL_ON) {
-    const tools = sqlTools(builder, permissions);
+    const tools = [...sqlReadTools(builder), ...sqlTools(builder, permissions)];
     const ctx: ToolContext = {
         permissions,
         signal: new AbortController().signal,
@@ -105,11 +111,18 @@ describe("get_sql", () => {
         expect(JSON.stringify(result.body)).toContain("No query block is open.");
     });
 
-    it("get_sql refuses off the workbench", async () => {
+    it("get_sql reads the SQL block on the map page", async () => {
         const { builder } = makeBuilder(makeBlock(), "map");
         const result = await run(builder, "get_sql");
+        expect(result.ok).toBe(true);
+        expect(result.body.sql).toBe("SELECT 1");
+    });
+
+    it("get_sql refuses with no page", async () => {
+        const { builder } = makeBuilder(makeBlock(), null);
+        const result = await run(builder, "get_sql");
         expect(result.ok).toBe(false);
-        expect(JSON.stringify(result.body)).toContain("Open the Data Explorer");
+        expect(JSON.stringify(result.body)).toContain("Open a Studio page first.");
     });
 });
 

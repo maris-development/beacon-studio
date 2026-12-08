@@ -44,8 +44,13 @@ function fake(
         toolOffers: [],
         deps: null as unknown as LoopDeps
     };
+    let ids = 0;
     state.deps = {
         tools: [],
+        callId: () => {
+            ids += 1;
+            return `n${ids}`;
+        },
         callModel: async (messages, onText, options) => {
             const index = state.modelCalls.length;
             state.modelCalls.push([...messages]);
@@ -96,9 +101,9 @@ describe("runLoop", () => {
         const result = await runLoop(START, f.deps);
         expect(result.end).toBe("done");
         expect(result.added.map((m) => m.role)).toEqual(["assistant", "tool", "tool", "assistant"]);
-        expect(result.added[1]).toEqual({ role: "tool", content: '{"id":"a"}', toolCallId: "a" });
-        expect(result.added[2]).toEqual({ role: "tool", content: '{"id":"b"}', toolCallId: "b" });
-        expect(f.toolRuns.map((c) => c.id)).toEqual(["a", "b"]);
+        expect(result.added[1]).toEqual({ role: "tool", content: '{"id":"n1"}', toolCallId: "n1" });
+        expect(result.added[2]).toEqual({ role: "tool", content: '{"id":"n2"}', toolCallId: "n2" });
+        expect(f.toolRuns.map((c) => c.id)).toEqual(["n1", "n2"]);
         expect(f.modelCalls[1]).toEqual([...START, ...result.added.slice(0, 3)]);
     });
 
@@ -152,7 +157,7 @@ describe("runLoop", () => {
             role: "assistant",
             content: "Part."
         });
-        expect(f.toolRuns.map((c) => c.id)).toEqual(["a"]);
+        expect(f.toolRuns.map((c) => c.id)).toEqual(["n1"]);
     });
 
     it("adds no message for an empty final reply", async () => {
@@ -167,7 +172,7 @@ describe("runLoop", () => {
         expect(result.end).toBe("toolLimit");
         expect(f.toolRuns.length).toBe(2);
         expect(result.added.map((m) => m.role)).toEqual(["assistant", "tool", "tool", "tool"]);
-        expect(result.added[3]).toEqual({ role: "tool", content: NOT_RUN, toolCallId: "c" });
+        expect(result.added[3]).toEqual({ role: "tool", content: NOT_RUN, toolCallId: "n3" });
     });
 
     it("stops after three errors in a row on the same tool", async () => {
@@ -188,7 +193,7 @@ describe("runLoop", () => {
         }));
         const result = await runLoop(START, f.deps);
         expect(result.end).toBe("repeatedErrors");
-        expect(result.added[4]).toEqual({ role: "tool", content: NOT_RUN, toolCallId: "d" });
+        expect(result.added[4]).toEqual({ role: "tool", content: NOT_RUN, toolCallId: "n4" });
     });
 
     it("resets the error count after a success", async () => {
@@ -249,10 +254,27 @@ describe("runLoop", () => {
         await runLoop(START, f.deps);
         expect(f.events).toEqual([
             { type: "text", delta: "Look" },
-            { type: "toolStart", call: call("a") },
-            { type: "toolEnd", id: "a", outcome: { ok: true, content: "{}" } },
+            { type: "toolStart", call: call("n1") },
+            { type: "toolEnd", id: "n1", outcome: { ok: true, content: "{}" } },
             { type: "text", delta: "Done" }
         ]);
+    });
+
+    it("gives each call a new id, also when the provider repeats one", async () => {
+        const f = fake([reply("", [call("call_0")]), reply("", [call("call_0")]), reply("Done")]);
+        const result = await runLoop(START, f.deps);
+        const starts = f.events.flatMap((e) => {
+            if (e.type === "toolStart") {
+                return [e.call.id];
+            }
+            return [];
+        });
+        expect(starts).toEqual(["n1", "n2"]);
+        expect(result.added[0].toolCalls?.map((c) => c.id)).toEqual(["n1"]);
+        expect(result.added[1]).toMatchObject({ role: "tool", toolCallId: "n1" });
+        expect(result.added[2].toolCalls?.map((c) => c.id)).toEqual(["n2"]);
+        expect(result.added[3]).toMatchObject({ role: "tool", toolCallId: "n2" });
+        expect(f.toolRuns.map((c) => c.id)).toEqual(["n1", "n2"]);
     });
 
     it("passes a runTool error to the caller", async () => {

@@ -247,11 +247,16 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
   - `host/`: the only folder that calls Studio services, stores and `QueryWorkspace`.
   - `state/` and `ui/`: reach Studio only through `stores/settings`, `components/ui` and `Button`.
 - `SQLQueryBuilder.toSQL` (`beacon-api/query`) imports `@/utils`, which imports `$app/navigation`. Only `host/` calls it.
-- Seams in Studio: the flag (`vite.config.ts`, `build-info.ts`), the layout mount, the `assistantEnabled` setting, `addCatalog` in `i18n/index.ts`, `stores/active-page.svelte.ts`, and the boundary rules in `eslint.config.js`. A new seam needs a reason.
+- Seams in Studio: the flag (`vite.config.ts`, `build-info.ts`), the layout mount, the `assistantEnabled` setting, `registerModuleCatalog` in `i18n/index.ts`, `stores/active-page.svelte.ts`, and the boundary rules in `eslint.config.js`. A new seam needs a reason.
 - `stores/active-page.svelte.ts` is neutral. A page calls `setActivePage({ page, workspace })` on mount. The workbench, the map viewer, the table explorer and the chart explorer do that now.
 - The result pages also register `applyView`. `set_chart` and `set_map_view` exist only on their own page. They apply through the page controller, because a write to `block.view` does not reach a mounted page. `show_view` navigates with `goto`, and the result page runs the query.
-- The strings live in `src/lib/assistant/locales/*.json`, under the prefix `assistant.`. The window adds them with `addCatalog`.
-- The toolkit is built per user message (`toolsForPage`) from the active page and the permissions. Builder tools exist only on the workbench.
+- The strings live in `src/lib/assistant/locales/*.json`, under the prefix `assistant.`. `assistant/i18n.ts` adds them with `registerModuleCatalog`.
+- The toolkit and the system prompt are built before each model call (`toolsForPage`, `state/chat.svelte.ts`) from the active page and the permissions.
+- `show_view`, `get_query`, `get_query_sql` and `get_sql` exist on every page that calls `setActivePage`. Builder write tools and `count_rows` exist only on the workbench.
+- `list_nodes` exists on every page, with the metadata tools. These tools and `set_table` take a `node` (`core/tools/nodes.ts`: `pickNode`, `NODE_PARAM`).
+- With no `node`, a tool uses the node of the active block, else the selected node.
+- Only `set_table` can start a builder block (`studioBuilder.tableBlock`). It changes the table through `QueryWorkspace.pickActiveTable`.
+- `runLoop` gives each tool call a chat-unique id (`callId`). `send` awaits `restoreToken` (`ChatDeps.prepare`) before it builds the provider.
 - A builder tool writes through `updateActiveDraft`. That call skips the write with no error while the block needs a draft seed, so the tool reads the block again and reports it.
 - `QueryBuilder` follows a table from another writer in an `$effect.pre`. A plain `$effect` runs after the parameter block effects, which then emit the old table with the new columns.
 - The model never calls `queryStore.ensure`, the OPFS cache or the query history. A full run stays with the Run button.

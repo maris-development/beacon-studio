@@ -6,7 +6,7 @@ import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
 import { parseEntries } from "@/data-browser/datasets";
 import type { QueryDraft } from "@/query/draft";
-import { findByUrl, getCurrentNode } from "@/services/beacon-node";
+import { findByUrl, getCurrentNode, getNodes, normalizeUrl } from "@/services/beacon-node";
 import { translate } from "@/i18n";
 import type { QueryInput } from "@maris-development/beacon-client";
 import { DataType, Type } from "apache-arrow";
@@ -14,7 +14,7 @@ import { readOnlyPreview } from "@/sql/guard";
 import { runPreview, type PreviewResult } from "@/sql/run";
 import { getActivePage, type ActivePage } from "@/stores/active-page.svelte";
 import { getSettings } from "@/stores/settings";
-import { hasNodeRef, queryModeOf, sqlTextOf } from "@/stores/stored-query";
+import { hasNodeRef, queryModeOf, sqlTextOf, type StoredQuery } from "@/stores/stored-query";
 import type {
     BuilderBlock,
     BuilderHost,
@@ -28,7 +28,13 @@ import type {
 import { ToolError } from "../core/registry";
 import { PREVIEW_LIMIT } from "../core/summarise";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
-import { PAGE_ERROR, pageErrorView } from "../core/tools/common";
+import {
+    NO_NODE_ERROR,
+    NO_TABLE_ERROR,
+    PAGE_ERROR,
+    pageErrorView,
+    SQL_BLOCK_ERROR
+} from "../core/tools/common";
 import { guardReasonText } from "../core/tools/sql";
 import { chartWithColumns, mapWithCamera } from "./view-state";
 
@@ -114,7 +120,7 @@ async function runTimed<T>(
     work: (client: ReturnType<typeof makeBeaconClient>, limit: TimedSignal) => Promise<T>
 ): Promise<T> {
     if (!node) {
-        throw new ToolError("No Beacon node is selected. Ask the user to select a node in Studio.");
+        throw new ToolError(NO_NODE_ERROR);
     }
     const stored = findByUrl(node.url);
     if (!stored) {
@@ -267,6 +273,33 @@ function viewTarget(
     return { workspace, apply: active.applyView };
 }
 
+// An empty draft asks nothing. A draft with columns can open a dialog.
+async function giveNode(
+    workspace: QueryWorkspace,
+    blockId: string,
+    node: BeaconNode | null
+): Promise<void> {
+    if (!node) {
+        throw new ToolError(NO_NODE_ERROR);
+    }
+    if (!(await workspace.setBlockNode(blockId, node))) {
+        throw new ToolError("The user kept the node of the block.");
+    }
+}
+
+// A block with no node takes the asked node, so it counts as the same node.
+function isOtherNode(
+    block: StoredQuery,
+    current: BeaconNode | null,
+    asked: HostNode | null
+): boolean {
+    const url = current?.url || block.node.url;
+    if (!asked || !url) {
+        return false;
+    }
+    return normalizeUrl(asked.url) !== normalizeUrl(url);
+}
+
 const VIEW_PATHS = {
     map: "/visualisations/map-viewer",
     table: "/visualisations/table-explorer",
@@ -286,32 +319,58 @@ export const studioBuilder: BuilderHost = {
     },
     async builderBlock() {
         const workspace = requireWorkspace();
-        // list_tables read this node, so a new block must read it too.
-        let stored = getCurrentNode();
-        const previous = workspace.activeNode;
-        if (previous) {
-            stored = findByUrl(previous.url) ?? stored;
+        const block = workspace.activeBlock;
+        if (!block) {
+            throw new ToolError(NO_TABLE_ERROR);
         }
-        let block = workspace.activeBlock;
-        if (!block || queryModeOf(block) === "sql") {
-            block = workspace.addBlock();
+        if (queryModeOf(block) === "sql") {
+            throw new ToolError(SQL_BLOCK_ERROR);
         }
         if (!hasNodeRef(block.node)) {
-            if (!stored) {
-                throw new ToolError(
-                    "No Beacon node is selected. Ask the user to select a node in Studio."
-                );
-            }
-            // An empty draft asks nothing. A draft with columns can open a dialog.
-            if (!(await workspace.setBlockNode(block.id, stored))) {
-                throw new ToolError("The user kept the node of the block.");
+            await giveNode(workspace, block.id, getCurrentNode());
+        }
+        return mappedActiveBlock(requireWorkspace(), block.id);
+    },
+    async tableBlock(node) {
+        const workspace = requireWorkspace();
+        let asked: BeaconNode | null = null;
+        if (node) {
+            asked = findByUrl(node.url);
+            if (!asked) {
+                throw new ToolError("The node is no longer in Studio.");
             }
         }
-        const result = activeBuilderBlock(requireWorkspace());
-        if (!result || result.id !== block.id) {
+        const previous = workspace.activeNode;
+        let block = workspace.activeBlock;
+        // The block of the user stays as it is.
+        if (!block || queryModeOf(block) === "sql" || isOtherNode(block, previous, node)) {
+            // list_tables read this node, so a new block must read it too.
+            let stored = asked ?? getCurrentNode();
+            if (!asked && previous) {
+                stored = findByUrl(previous.url) ?? stored;
+            }
+            // Check before addBlock, so a refusal leaves no empty block.
+            if (!stored) {
+                throw new ToolError(NO_NODE_ERROR);
+            }
+            block = workspace.addBlock();
+            await giveNode(workspace, block.id, stored);
+        } else if (!hasNodeRef(block.node)) {
+            await giveNode(workspace, block.id, asked ?? getCurrentNode());
+        }
+        return mappedActiveBlock(requireWorkspace(), block.id);
+    },
+    pickTable(blockId, table) {
+        const workspace = requireWorkspace();
+        const block = workspace.activeBlock;
+        if (!block || block.id !== blockId) {
             throw new ToolError("The active block changed. Call get_query again.");
         }
-        return result;
+        if (queryModeOf(block) === "sql") {
+            throw new ToolError(SQL_BLOCK_ERROR);
+        }
+        workspace.pickActiveTable(table);
+        return mappedActiveBlock(workspace, blockId);
     },
     writeDraft(blockId, draft, pair) {
         const workspace = requireWorkspace();
@@ -464,11 +523,14 @@ export const studioBuilder: BuilderHost = {
 
 export const studioHost: StudioHost = {
     node() {
-        const workspace = attachedWorkspace();
-        if (workspace?.activeNode) {
-            return toHostNode(workspace.activeNode);
+        const active = pageWorkspace()?.activeNode;
+        if (active) {
+            return toHostNode(active);
         }
         return toHostNode(getCurrentNode());
+    },
+    nodes() {
+        return getNodes().map((node) => ({ name: node.name, url: node.url }));
     },
     tables(node) {
         return clientFor(node).tables();

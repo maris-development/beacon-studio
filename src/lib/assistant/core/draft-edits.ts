@@ -76,10 +76,6 @@ export function columnKind(dataType: unknown): ColumnKind {
     return "other";
 }
 
-export function withTable(draft: QueryDraft, table: string): QueryDraft {
-    return { ...draft, tableName: table, selectedFields: [], spatialFilter: null };
-}
-
 export function withColumns(draft: QueryDraft, columns: ColumnInfo[]): QueryDraft {
     const selectedFields = columns.map((column): SelectedField => {
         const kept = draft.selectedFields.find((field) => field.name === column.name);

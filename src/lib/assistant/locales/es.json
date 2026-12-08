@@ -14,6 +14,7 @@
         "networkError": "Studio no puede conectar con el servidor del modelo. Revisa la URL base. Una regla del navegador (CORS) también puede bloquear la solicitud.",
         "badReply": "El servidor del modelo envió una respuesta que Studio no puede leer.",
         "empty": "Haz una pregunta sobre tus datos.",
+        "warning": "El asistente de Beacon puede cambiar tus consultas y gráficos. Trabaja sobre una copia o un bloque nuevo, y guarda tus propias consultas y ajustes de gráficos.",
         "placeholder": "Escribe un mensaje",
         "send": "Enviar",
         "stop": "Detener",
