@@ -1,5 +1,6 @@
 import { persisted } from "svelte-local-storage-store";
 import { derived, get, type Readable } from "svelte/store";
+import { isRecord } from "../core/json";
 import type { AssistantPermissions } from "../core/types";
 
 export type PresetId = "ollama" | "lmstudio" | "openrouter" | "custom";
@@ -40,10 +41,6 @@ export const DEFAULT_CONFIG: AssistantConfig = {
 
 const STORAGE_KEY = "beacon-studio.assistant";
 const PRESET_IDS = Object.keys(PRESET_URLS) as PresetId[];
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function normalizePermissions(raw: unknown): AssistantPermissions {
     const result: AssistantPermissions = { ...DEFAULT_PERMISSIONS };

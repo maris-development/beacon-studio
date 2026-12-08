@@ -1,4 +1,5 @@
-import { mergeToolCallDeltas, readSseData } from "./sse";
+import { isRecord } from "./json";
+import { readSseData } from "./sse";
 import {
     ProviderError,
     type ChatMessage,
@@ -35,8 +36,58 @@ export function redact(text: string, token: string | null): string {
     return text.split(token).join("***");
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null;
+/** Merge tool call deltas into the map. The key is the call index. */
+export function mergeToolCallDeltas(acc: Map<number, ToolCall>, deltas: unknown[]): void {
+    for (const delta of deltas) {
+        if (!isRecord(delta)) {
+            continue;
+        }
+        let fn: Record<string, unknown> | null = null;
+        if (isRecord(delta.function)) {
+            fn = delta.function;
+        }
+        let newId = "";
+        if (typeof delta.id === "string") {
+            newId = delta.id;
+        }
+        let newName = "";
+        if (fn && typeof fn.name === "string") {
+            newName = fn.name;
+        }
+        let index = 0;
+        if (typeof delta.index === "number") {
+            index = delta.index;
+        } else if (acc.size > 0) {
+            // Without an index, a delta continues the last call.
+            index = Math.max(...acc.keys());
+            const last = acc.get(index);
+            const otherId =
+                newId !== "" && last !== undefined && last.id !== "" && last.id !== newId;
+            const otherName = newName !== "" && last !== undefined && last.name !== "";
+            if (otherId || otherName) {
+                index = acc.size;
+            }
+        }
+        let call = acc.get(index);
+        if (!call) {
+            call = { id: "", name: "", arguments: "" };
+            acc.set(index, call);
+        }
+        if (newId !== "") {
+            call.id = newId;
+        }
+        if (!fn) {
+            continue;
+        }
+        if (typeof fn.name === "string") {
+            call.name += fn.name;
+        }
+        if (typeof fn.arguments === "string") {
+            call.arguments += fn.arguments;
+        } else if (isRecord(fn.arguments)) {
+            call.arguments += JSON.stringify(fn.arguments);
+        }
+    }
 }
 
 function wireMessage(message: ChatMessage): Record<string, unknown> {
@@ -114,7 +165,7 @@ export function createProvider(
         return out;
     }
 
-    function failure(error: unknown, signal: AbortSignal): ProviderError {
+    function toProviderError(error: unknown, signal: AbortSignal): ProviderError {
         if (error instanceof ProviderError) {
             return error;
         }
@@ -136,7 +187,7 @@ export function createProvider(
         try {
             response = await fetchFn(url, { ...init, redirect: "error", signal });
         } catch (error) {
-            throw failure(error, signal);
+            throw toProviderError(error, signal);
         }
         if (!response.ok) {
             let text = "";
@@ -251,7 +302,7 @@ export function createProvider(
                 }
                 return readWhole(parseJson(await response.text()));
             } catch (error) {
-                throw failure(error, req.signal);
+                throw toProviderError(error, req.signal);
             }
         },
 
@@ -265,7 +316,7 @@ export function createProvider(
             try {
                 json = parseJson(await response.text());
             } catch (error) {
-                throw failure(error, signal);
+                throw toProviderError(error, signal);
             }
             const ids: string[] = [];
             let data: unknown[] = [];

@@ -1,3 +1,5 @@
+import { isRecord } from "./json";
+
 export type JsonSchema = Record<string, unknown>;
 
 export type ValidateResult = { ok: true; value: unknown } | { ok: false; error: string };
@@ -13,10 +15,6 @@ const TYPE_WORDS: Record<string, string> = {
 };
 
 class SchemaError extends Error {}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function typesOf(schema: JsonSchema): string[] {
     const type = schema.type;

@@ -44,6 +44,29 @@ function matchesModel(list: string[], model: string): boolean {
     });
 }
 
+/** Map a failed step to a problem. Rethrow what is not a provider failure. */
+function classifyFailure(
+    error: unknown,
+    modelFound: boolean | null,
+    step: "list" | "chat"
+): ConnectionProblem | null {
+    if (!(error instanceof ProviderError) || error.kind === "aborted") {
+        throw error;
+    }
+    if (step === "chat" && error.kind === "http" && error.status === 404) {
+        return "notFound";
+    }
+    const problem = problemOf(error);
+    if (problem || step === "list") {
+        return problem;
+    }
+    // An unmapped error after a missing model most likely means the model does not exist.
+    if (modelFound === false) {
+        return "notFound";
+    }
+    return "server";
+}
+
 /** Test the models list, then one chat call with a probe tool. */
 export async function testConnection(
     provider: Provider,
@@ -53,7 +76,7 @@ export async function testConnection(
     let reached = false;
     let modelFound: boolean | null = null;
 
-    function failure(problem: ConnectionProblem, found: boolean | null): ConnectionReport {
+    function failedReport(problem: ConnectionProblem, found: boolean | null): ConnectionReport {
         return { reached, modelFound: found, toolsWork: null, problem };
     }
 
@@ -62,15 +85,12 @@ export async function testConnection(
         reached = true;
         modelFound = matchesModel(models, model);
     } catch (error) {
-        if (!(error instanceof ProviderError) || error.kind === "aborted") {
-            throw error;
-        }
-        if (error.kind === "http") {
+        const problem = classifyFailure(error, modelFound, "list");
+        if (error instanceof ProviderError && error.kind === "http") {
             reached = true;
         }
-        const problem = problemOf(error);
         if (problem) {
-            return failure(problem, null);
+            return failedReport(problem, null);
         }
         // Other errors of the list step leave the model unknown. The chat step decides.
     }
@@ -90,23 +110,13 @@ export async function testConnection(
         }
         return { reached, modelFound, toolsWork: false, problem: "noToolCall" };
     } catch (error) {
-        if (!(error instanceof ProviderError) || error.kind === "aborted") {
-            throw error;
-        }
-        if (error.kind === "http") {
+        const problem = classifyFailure(error, modelFound, "chat") ?? "server";
+        if (error instanceof ProviderError && error.kind === "http") {
             reached = true;
         }
-        if (error.kind === "http" && error.status === 404) {
-            return failure("notFound", modelFound === true);
+        if (problem === "notFound") {
+            return failedReport(problem, modelFound === true);
         }
-        const problem = problemOf(error);
-        if (problem) {
-            return failure(problem, modelFound);
-        }
-        // An unmapped error after a missing model most likely means the model does not exist.
-        if (modelFound === false) {
-            return failure("notFound", false);
-        }
-        return failure("server", modelFound);
+        return failedReport(problem, modelFound);
     }
 }

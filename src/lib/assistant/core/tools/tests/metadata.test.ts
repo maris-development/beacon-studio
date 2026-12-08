@@ -3,7 +3,7 @@ import { readOnlyReason } from "@/sql/guard";
 import type { BuilderHost, DatasetRow, HostNode, PreviewRows, StudioHost } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
 import { DENIED_ERROR, type ApprovalRequest } from "../../registry";
-import { CELL_LIMIT } from "../../summarise";
+import { MODEL_TEXT_LIMIT } from "../../summarise";
 import type { AssistantPermissions } from "../../types";
 import { toolsForPage } from "../builder";
 import { columnValuesTools, metadataTools } from "../metadata";
@@ -619,7 +619,7 @@ describe("get_column_values", () => {
     });
 
     it("cuts long values", async () => {
-        const long = "x".repeat(CELL_LIMIT + 50);
+        const long = "x".repeat(MODEL_TEXT_LIMIT + 50);
         const { host } = setup({
             sql: (sql) => {
                 if (sql.includes("MIN(")) {
@@ -639,8 +639,8 @@ describe("get_column_values", () => {
             }
         });
         const result = await runValues(host, { table_name: "t", column: "a" });
-        expect(result.body.min).toBe("x".repeat(CELL_LIMIT) + "…");
-        expect(result.body.values[0].value).toBe("x".repeat(CELL_LIMIT) + "…");
+        expect(result.body.min).toBe("x".repeat(MODEL_TEXT_LIMIT) + "…");
+        expect(result.body.values[0].value).toBe("x".repeat(MODEL_TEXT_LIMIT) + "…");
     });
 
     it("runs nothing after a deny", async () => {

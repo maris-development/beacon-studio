@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CELL_LIMIT, modelRows, summariseColumns } from "../summarise";
+import { MODEL_TEXT_LIMIT, modelRows, summariseColumns } from "../summarise";
 
 describe("summariseColumns", () => {
     it("summarises numbers", () => {
@@ -55,7 +55,7 @@ describe("summariseColumns", () => {
 
     it("cuts long cell values", () => {
         const long = "x".repeat(1000);
-        const cut = "x".repeat(CELL_LIMIT) + "…";
+        const cut = "x".repeat(MODEL_TEXT_LIMIT) + "…";
         expect(modelRows([{ s: long }], 20)[0].s).toBe(cut);
         const summary = summariseColumns(["s"], [{ s: long }]);
         expect(summary[0].min).toBe(cut);

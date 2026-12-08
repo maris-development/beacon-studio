@@ -9,7 +9,7 @@ export class MetadataCache {
     private readonly host: StudioHost;
     private readonly tableLists = new Map<string, Promise<string[]>>();
     private readonly functionLists = new Map<string, Promise<FnMeta[]>>();
-    private readonly schemaCache = new Map<string, Promise<TableSchemaInfo>>();
+    private readonly schemaMap = new Map<string, Promise<TableSchemaInfo>>();
 
     constructor(host: StudioHost) {
         this.host = host;
@@ -28,7 +28,7 @@ export class MetadataCache {
     schema(node: HostNode, table: string): Promise<TableSchemaInfo> {
         // A JSON key cannot mix up a node URL and a table name.
         const key = JSON.stringify([node.url, table]);
-        return this.cached(this.schemaCache, key, async () =>
+        return this.cached(this.schemaMap, key, async () =>
             parseTableSchema(await this.host.tableSchema(node, table))
         );
     }

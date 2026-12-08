@@ -1,4 +1,5 @@
 import { dataTypeToString } from "@/beacon-api/data-type";
+import { isRecord } from "./json";
 
 export interface ColumnInfo {
     name: string;
@@ -12,10 +13,6 @@ export interface ColumnInfo {
 export interface TableSchemaInfo {
     description: string | null;
     columns: ColumnInfo[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function descriptionOf(metadata: unknown): string | null {

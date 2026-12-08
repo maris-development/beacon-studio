@@ -2,8 +2,8 @@ import ollamaTools from "./fixtures/ollama-tools.txt?raw";
 import openaiText from "./fixtures/openai-text.txt?raw";
 import openaiTools from "./fixtures/openai-tools.txt?raw";
 import { describe, expect, it } from "vitest";
-import { chatUrl, createProvider, modelsUrl, redact } from "../provider";
-import { ProviderError, type ProviderConfig } from "../types";
+import { chatUrl, createProvider, mergeToolCallDeltas, modelsUrl, redact } from "../provider";
+import { ProviderError, type ProviderConfig, type ToolCall } from "../types";
 
 function sseResponse(text: string): Response {
     const bytes = new TextEncoder().encode(text);
@@ -306,5 +306,55 @@ describe("createProvider listModels", () => {
         expect(ids).toEqual(["a", "b"]);
         expect(calls[0].url).toBe("http://localhost:11434/v1/models");
         expect(calls[0].init.redirect).toBe("error");
+    });
+});
+
+describe("mergeToolCallDeltas", () => {
+    it("merges tool call fragments by index", () => {
+        const acc = new Map<number, ToolCall>();
+        mergeToolCallDeltas(acc, [
+            { index: 0, id: "c1", function: { name: "run", arguments: '{"a"' } }
+        ]);
+        mergeToolCallDeltas(acc, [{ index: 0, function: { arguments: ":1}" } }]);
+        mergeToolCallDeltas(acc, [
+            { index: 1, id: "c2", function: { name: "peek", arguments: "{}" } }
+        ]);
+        expect([...acc.values()]).toEqual([
+            { id: "c1", name: "run", arguments: '{"a":1}' },
+            { id: "c2", name: "peek", arguments: "{}" }
+        ]);
+    });
+
+    it("accepts a whole tool call in one chunk", () => {
+        const acc = new Map<number, ToolCall>();
+        mergeToolCallDeltas(acc, [
+            {
+                index: 0,
+                id: "c1",
+                type: "function",
+                function: { name: "run", arguments: { sql: "x" } }
+            }
+        ]);
+        expect(acc.get(0)).toEqual({ id: "c1", name: "run", arguments: '{"sql":"x"}' });
+    });
+
+    it("starts a new call when a delta without index brings a new id", () => {
+        const acc = new Map<number, ToolCall>();
+        mergeToolCallDeltas(acc, [{ id: "c1", function: { name: "run", arguments: "{}" } }]);
+        mergeToolCallDeltas(acc, [{ id: "c2", function: { name: "peek", arguments: "{}" } }]);
+        mergeToolCallDeltas(acc, [{ function: { name: "third", arguments: "{}" } }]);
+        expect([...acc.values()]).toEqual([
+            { id: "c1", name: "run", arguments: "{}" },
+            { id: "c2", name: "peek", arguments: "{}" },
+            { id: "", name: "third", arguments: "{}" }
+        ]);
+    });
+
+    it("treats a missing index as 0", () => {
+        const acc = new Map<number, ToolCall>();
+        mergeToolCallDeltas(acc, [{ function: { name: "run", arguments: "{" } }]);
+        mergeToolCallDeltas(acc, [{ function: { arguments: "}" } }]);
+        expect([...acc.keys()]).toEqual([0]);
+        expect(acc.get(0)?.arguments).toBe("{}");
     });
 });

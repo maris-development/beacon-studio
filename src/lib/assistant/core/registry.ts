@@ -45,7 +45,7 @@ export function toolDefinitions(entries: ToolEntry[]): ToolDefinition[] {
     }));
 }
 
-function failure(error: string): ToolOutcome {
+function errorOutcome(error: string): ToolOutcome {
     return { ok: false, content: JSON.stringify({ error: error.slice(0, MAX_ERROR_LENGTH) }) };
 }
 
@@ -72,27 +72,27 @@ export async function runToolCall(
 ): Promise<ToolOutcome> {
     const entry = entries.find((item) => item.name === call.name);
     if (!entry) {
-        return failure(`Unknown tool "${call.name}".`);
+        return errorOutcome(`Unknown tool "${call.name}".`);
     }
     const parsed = parseArguments(call.arguments);
     // The project has no strict mode, so "in" narrows the result, not "ok".
     if ("error" in parsed) {
-        return failure(parsed.error);
+        return errorOutcome(parsed.error);
     }
     const checked = validateArgs(entry.parameters, parsed.value);
     if ("error" in checked) {
-        return failure(checked.error);
+        return errorOutcome(checked.error);
     }
     try {
         const result = await entry.run(checked.value as Record<string, unknown>, ctx);
         return { ok: true, content: JSON.stringify(result) };
     } catch (error) {
         if (error instanceof ToolError) {
-            return failure(error.message);
+            return errorOutcome(error.message);
         }
         if (error instanceof Error) {
-            return failure(`The tool failed. ${error.message}`);
+            return errorOutcome(`The tool failed. ${error.message}`);
         }
-        return failure("The tool failed.");
+        return errorOutcome("The tool failed.");
     }
 }

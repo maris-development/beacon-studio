@@ -1,6 +1,6 @@
 export const PREVIEW_LIMIT = 100;
 export const MODEL_ROW_LIMIT = 20;
-export const CELL_LIMIT = 200;
+export const MODEL_TEXT_LIMIT = 200;
 
 export interface ColumnSummary {
     name: string;
@@ -45,8 +45,8 @@ function dateKindOf(kind: string | undefined): DateKind | null {
 }
 
 function cutText(text: string): string {
-    if (text.length > CELL_LIMIT) {
-        return text.slice(0, CELL_LIMIT) + "…";
+    if (text.length > MODEL_TEXT_LIMIT) {
+        return text.slice(0, MODEL_TEXT_LIMIT) + "…";
     }
     return text;
 }
@@ -139,13 +139,13 @@ export function modelRows(
     });
 }
 
-interface Candidate {
+interface RankedValue {
     kind: "number" | "text" | "date";
     order: number | string;
     shown: string | number;
 }
 
-function candidateOf(value: unknown, dateKind: DateKind | null): Candidate | null {
+function candidateOf(value: unknown, dateKind: DateKind | null): RankedValue | null {
     if (dateKind) {
         const ms = epochOf(value);
         if (ms !== null) {
@@ -179,8 +179,8 @@ export function summariseColumns(
     return columns.map((name, index) => {
         const dateKind = dateKindOf(kinds[index]);
         let nulls = 0;
-        let min: Candidate | null = null;
-        let max: Candidate | null = null;
+        let min: RankedValue | null = null;
+        let max: RankedValue | null = null;
         for (const row of rows) {
             const value = row[name];
             if (value === null || value === undefined) {
