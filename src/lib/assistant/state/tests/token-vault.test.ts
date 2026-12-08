@@ -205,6 +205,22 @@ describe("token-vault", () => {
         expect(await store.isRemembered()).toBe(false);
     });
 
+    it("savedTokenOrigin follows save, clear and restore", async () => {
+        const { get } = await import("svelte/store");
+        const store = await load();
+        expect(get(store.savedTokenOrigin)).toBeNull();
+        await store.setToken(URL_A, "t", true);
+        expect(get(store.savedTokenOrigin)).toBe("http://localhost:11434");
+        await store.clearToken();
+        expect(get(store.savedTokenOrigin)).toBeNull();
+        await store.setToken(URL_A, "t", true);
+        sessionStorage.clear();
+        const fresh = await load();
+        expect(get(fresh.savedTokenOrigin)).toBeNull();
+        await fresh.restoreToken();
+        expect(get(fresh.savedTokenOrigin)).toBe("http://localhost:11434");
+    });
+
     it("works without IndexedDB", async () => {
         vi.stubGlobal("indexedDB", undefined);
         const store = await load();

@@ -9,6 +9,7 @@ import {
     type VaultSpec
 } from "@/util/idb-vault";
 import { originOf } from "@/utils";
+import { writable, type Readable } from "svelte/store";
 
 const SESSION_KEY = "beacon-studio.assistant-token";
 const DB_NAME = "beacon-studio.assistant-vault";
@@ -54,12 +55,17 @@ function readSession(): TokenRecord | null {
     return null;
 }
 
+// The origin of the token in the session, or null. It follows every save, clear and restore.
+const savedOrigin = writable<string | null>(readSession()?.origin ?? null);
+export const savedTokenOrigin: Readable<string | null> = { subscribe: savedOrigin.subscribe };
+
 function writeSession(record: TokenRecord): void {
     try {
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(record));
     } catch {
         // Storage can be blocked. The token then lasts for no session.
     }
+    savedOrigin.set(readSession()?.origin ?? null);
 }
 
 function removeSession(): void {
@@ -68,6 +74,7 @@ function removeSession(): void {
     } catch {
         // Nothing to remove when storage is blocked.
     }
+    savedOrigin.set(null);
 }
 
 const SPEC: VaultSpec = { name: DB_NAME, version: DB_VERSION, stores: { [STORE]: undefined } };
