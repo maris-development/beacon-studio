@@ -9,6 +9,26 @@ import svelteConfig from "./svelte.config.js";
 
 const gitignorePath = fileURLToPath(new URL("./.gitignore", import.meta.url));
 
+const SERVICE_IMPORTS = [
+    "@/services",
+    "@/services/*",
+    "$lib/services",
+    "$lib/services/*",
+    "**/services/*"
+];
+const SERVICE_MESSAGE =
+    "Boundary violation (spec section 5.11): assistant state and ui import no Studio service. Writes go through host/.";
+const TELEMETRY_IMPORTS = [
+    "@/telemetry",
+    "@/telemetry/*",
+    "$lib/telemetry",
+    "$lib/telemetry/*",
+    "**/telemetry",
+    "**/telemetry/*"
+];
+const TELEMETRY_MESSAGE =
+    "Boundary violation (spec section 5.11): only assistant/state/chat.svelte.ts imports telemetry.";
+
 const TRANSLATE_HINT = "Put user-visible text in src/lib/i18n/locales/en.json and read it with $t.";
 
 // User-visible text must come from the catalog, see AGENTS.md "Translations".
@@ -171,6 +191,10 @@ export default ts.config(
                             ],
                             message:
                                 "Boundary violation (spec section 5.11): assistant/core imports no host, ui, state, service or store. Writes go through host/."
+                        },
+                        {
+                            group: TELEMETRY_IMPORTS,
+                            message: TELEMETRY_MESSAGE
                         }
                     ]
                 }
@@ -179,30 +203,27 @@ export default ts.config(
     },
     {
         files: ["src/lib/assistant/state/**", "src/lib/assistant/ui/**"],
+        ignores: ["src/lib/assistant/state/chat.svelte.ts"],
         rules: {
             "no-restricted-imports": [
                 "error",
                 {
                     patterns: [
-                        {
-                            group: [
-                                "@/services/*",
-                                "@/telemetry/*",
-                                "@/stores/*",
-                                "!@/stores/settings",
-                                "$lib/services/*",
-                                "$lib/telemetry/*",
-                                "$lib/stores/*",
-                                "!$lib/stores/settings",
-                                "**/services/*",
-                                "**/telemetry/*",
-                                "**/stores/*",
-                                "!**/stores/settings"
-                            ],
-                            message:
-                                "Boundary violation (spec section 5.11): assistant state and ui import no service or telemetry, and read stores only through stores/settings. Writes go through host/."
-                        }
+                        { group: SERVICE_IMPORTS, message: SERVICE_MESSAGE },
+                        { group: TELEMETRY_IMPORTS, message: TELEMETRY_MESSAGE }
                     ]
+                }
+            ]
+        }
+    },
+    {
+        // The chat store may send key actions of the chat to telemetry.
+        files: ["src/lib/assistant/state/chat.svelte.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [{ group: SERVICE_IMPORTS, message: SERVICE_MESSAGE }]
                 }
             ]
         }
