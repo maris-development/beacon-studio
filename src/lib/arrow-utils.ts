@@ -246,7 +246,7 @@ export class ApacheArrowUtils {
     }
 
     // A Dictionary vector decodes to its value type, so switch on that type.
-    private static valueType(type: ApacheArrow.DataType): ApacheArrow.DataType {
+    static valueType(type: ApacheArrow.DataType): ApacheArrow.DataType {
         if (ApacheArrow.DataType.isDictionary(type)) {
             return type.dictionary;
         }

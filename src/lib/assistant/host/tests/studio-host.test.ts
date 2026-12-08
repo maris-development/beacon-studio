@@ -621,6 +621,19 @@ function live(): AbortSignal {
     return new AbortController().signal;
 }
 
+describe("studioHost.nodeByUrl", () => {
+    it("matches a node URL with a default port", () => {
+        for (const node of getNodes()) removeNode(node.id);
+        addStudioNode();
+
+        expect(studioHost.nodeByUrl("https://IHM.test:443/")).toEqual({
+            name: "IHM",
+            url: "https://ihm.test"
+        });
+        expect(studioHost.nodeByUrl("https://gone.test")).toBeNull();
+    });
+});
+
 describe("studioHost.functions", () => {
     it("reads the functions of the node", async () => {
         for (const node of getNodes()) removeNode(node.id);
@@ -826,52 +839,6 @@ describe("studioBuilder.countRows", () => {
             spy.mockRestore();
         }
         expect(fake.requests).toEqual([]);
-    });
-
-    describe("without AbortSignal.any", () => {
-        const any = AbortSignal.any;
-
-        beforeEach(() => {
-            // An older browser has no AbortSignal.any.
-            delete (AbortSignal as { any?: unknown }).any;
-        });
-
-        afterEach(() => {
-            AbortSignal.any = any;
-        });
-
-        it("stops the count on abort", async () => {
-            expect(AbortSignal.any).toBeUndefined();
-            const block = await filledBlock();
-            fake.answer = () => new Promise<never>(() => {});
-            const controller = new AbortController();
-
-            const pending = studioBuilder.countRows(block.id, controller.signal);
-            const checked = expect(pending).rejects.toThrow(new ToolError("The count stopped."));
-            controller.abort();
-            await checked;
-        });
-
-        it("stops the count after 30 seconds", async () => {
-            const block = await filledBlock();
-            vi.useFakeTimers();
-            fake.answer = () => new Promise<never>(() => {});
-
-            const pending = studioBuilder.countRows(block.id, live());
-            const checked = expect(pending).rejects.toThrow(
-                new ToolError("The count took longer than 30 seconds.")
-            );
-            await vi.advanceTimersByTimeAsync(30_000);
-            await checked;
-        });
-
-        it("clears the timer after a count", async () => {
-            const block = await filledBlock();
-            vi.useFakeTimers();
-
-            expect((await studioBuilder.countRows(block.id, live())).count).toBe(42);
-            expect(vi.getTimerCount()).toBe(0);
-        });
     });
 
     it("follows the requireQueryFilters setting", async () => {

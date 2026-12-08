@@ -29,8 +29,16 @@ describe("pickNode", () => {
         expect(pickNode(makeHost(), "dev").url).toBe("https://dev.test");
     });
 
-    it("matches a node URL in another form", () => {
-        expect(pickNode(makeHost(), "HTTPS://DEV.test/").name).toBe("DEV");
+    it("finds a node URL through host.nodeByUrl", () => {
+        const host = sharedHost({
+            nodeByUrl: (url) => {
+                if (url === "https://IHM.test:443/") {
+                    return IHM;
+                }
+                return null;
+            }
+        });
+        expect(pickNode(host, "https://IHM.test:443/").name).toBe("IHM");
     });
 
     it("lists the nodes for a removed node", () => {

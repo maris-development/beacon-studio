@@ -21,6 +21,8 @@ export interface StudioHost {
     node(): HostNode | null;
     /** All nodes in Studio. */
     nodes(): HostNode[];
+    /** The node that a URL names, by the URL rule of Studio. Null when no node matches. */
+    nodeByUrl(url: string): HostNode | null;
     tables(node: HostNode): Promise<string[]>;
     tableSchema(node: HostNode, table: string): Promise<unknown>;
     functions(node: HostNode): Promise<unknown>;

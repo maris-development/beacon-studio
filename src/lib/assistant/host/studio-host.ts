@@ -1,7 +1,7 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import type { PageId } from "@/app-pages";
-import { makeBeaconClient } from "@/beacon-api/client";
+import { ApacheArrowUtils } from "@/arrow-utils";
 import { SQLQueryBuilder } from "@/beacon-api/query";
 import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
 import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte";
@@ -11,7 +11,6 @@ import { findByUrl, getCurrentNode, getNodes, normalizeUrl } from "@/services/be
 import { translate } from "@/i18n";
 import type { QueryInput } from "@maris-development/beacon-client";
 import { DataType, Type } from "apache-arrow";
-import { readOnlyPreview } from "@/sql/guard";
 import { runPreview, type PreviewResult } from "@/sql/run";
 import { getActivePage, type ActivePage } from "@/stores/active-page.svelte";
 import { getSettings } from "@/stores/settings";
@@ -28,7 +27,7 @@ import type {
 import { ToolError } from "../core/tool-contract";
 import { PREVIEW_LIMIT } from "../core/summarise";
 import {
-    guardReasonText,
+    CHANGED_ERROR,
     INCOMPLETE_ERROR,
     NO_NODE_ERROR,
     NO_TABLE_ERROR,
@@ -37,6 +36,7 @@ import {
     pageErrorView,
     SQL_BLOCK_ERROR
 } from "../core/tool-errors";
+import { clientFor, guardedPreview, runTimed, stoppedError } from "./timed-request";
 import { chartWithColumns, mapWithCamera } from "./view-state";
 
 function toHostNode(node: BeaconNode | null): HostNode | null {
@@ -46,16 +46,9 @@ function toHostNode(node: BeaconNode | null): HostNode | null {
     return { name: node.name, url: node.url };
 }
 
-// The stored node holds the token, so every request goes through it.
-function clientFor(node: HostNode) {
-    const stored = findByUrl(node.url);
-    if (!stored) {
-        throw new Error(NODE_GONE_ERROR);
-    }
-    return makeBeaconClient(stored);
+function hostNodes(nodes: BeaconNode[]): HostNode[] {
+    return nodes.flatMap((node) => toHostNode(node) ?? []);
 }
-
-const TIMEOUT_MS = 30_000;
 
 function toSql(compiled: CompiledQuery): string {
     try {
@@ -65,96 +58,12 @@ function toSql(compiled: CompiledQuery): string {
     }
 }
 
-type Subject = "count" | "preview" | "query";
-
-function stoppedError(timedOut: boolean, subject: Subject): ToolError {
-    if (timedOut) {
-        return new ToolError(`The ${subject} took longer than 30 seconds.`);
-    }
-    return new ToolError(`The ${subject} stopped.`);
-}
-
-interface TimedSignal {
-    signal: AbortSignal;
-    timedOut(): boolean;
-    done(): void;
-}
-
-// The stop signal of the user plus a time limit.
-function timedSignal(stop: AbortSignal, ms: number): TimedSignal {
-    if (typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function") {
-        const timeout = AbortSignal.timeout(ms);
-        return {
-            signal: AbortSignal.any([stop, timeout]),
-            timedOut: () => timeout.aborted,
-            done: () => {}
-        };
-    }
-    // Older browsers have no AbortSignal.any.
-    const controller = new AbortController();
-    let timedOut = false;
-    const forward = () => controller.abort();
-    const timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-    }, ms);
-    if (stop.aborted) {
-        controller.abort();
-    } else {
-        stop.addEventListener("abort", forward);
-    }
-    return {
-        signal: controller.signal,
-        timedOut: () => timedOut,
-        done: () => {
-            clearTimeout(timer);
-            stop.removeEventListener("abort", forward);
-        }
-    };
-}
-
-// One wrapper for every timed request: the node checks, the time limit and the error mapping.
-async function runTimed<T>(
-    node: HostNode | null,
-    subject: Subject,
-    stop: AbortSignal,
-    work: (client: ReturnType<typeof makeBeaconClient>, limit: TimedSignal) => Promise<T>
-): Promise<T> {
-    if (!node) {
-        throw new ToolError(NO_NODE_ERROR);
-    }
-    const stored = findByUrl(node.url);
-    if (!stored) {
-        throw new ToolError(NODE_GONE_ERROR);
-    }
-    const limit = timedSignal(stop, TIMEOUT_MS);
-    try {
-        return await work(makeBeaconClient(stored), limit);
-    } catch (error) {
-        if (error instanceof ToolError) {
-            throw error;
-        }
-        if (limit.signal.aborted) {
-            throw stoppedError(limit.timedOut(), subject);
-        }
-        if (error instanceof Error) {
-            throw new ToolError(error.message);
-        }
-        throw new ToolError(`The ${subject} failed.`);
-    } finally {
-        limit.done();
-    }
-}
-
 // The kind of a column from its Arrow type. A dictionary column counts as its value type.
 function kindOf(type: unknown): ColumnKind {
     if (!(type instanceof DataType)) {
         return "other";
     }
-    let valueType: DataType = type;
-    if (DataType.isDictionary(type)) {
-        valueType = type.dictionary;
-    }
+    const valueType = ApacheArrowUtils.valueType(type);
     if (valueType.typeId === Type.Date) {
         return "date";
     }
@@ -250,12 +159,21 @@ function activeBuilderBlock(workspace: QueryWorkspace): BuilderBlock | null {
     };
 }
 
-function mappedActiveBlock(workspace: QueryWorkspace, blockId: string): BuilderBlock {
+function activeBlockSnapshot(workspace: QueryWorkspace, blockId: string): BuilderBlock {
     const result = activeBuilderBlock(workspace);
     if (!result || result.id !== blockId) {
-        throw new ToolError("The active block changed. Call get_query again.");
+        throw new ToolError(CHANGED_ERROR);
     }
     return result;
+}
+
+// The approval card stays open, so the user can change the block meanwhile.
+function activeBlockOrThrow(workspace: QueryWorkspace, blockId: string): StoredQuery {
+    const block = workspace.activeBlock;
+    if (!block || block.id !== blockId) {
+        throw new ToolError(CHANGED_ERROR);
+    }
+    return block;
 }
 
 // The page must show the view, take a view write, and hold the block as its active block.
@@ -275,7 +193,7 @@ function viewTarget(
 }
 
 // An empty draft asks nothing. A draft with columns can open a dialog.
-async function giveNode(
+async function assignBlockNode(
     workspace: QueryWorkspace,
     blockId: string,
     node: BeaconNode | null
@@ -328,9 +246,9 @@ export const studioBuilder: BuilderHost = {
             throw new ToolError(SQL_BLOCK_ERROR);
         }
         if (!hasNodeRef(block.node)) {
-            await giveNode(workspace, block.id, getCurrentNode());
+            await assignBlockNode(workspace, block.id, getCurrentNode());
         }
-        return mappedActiveBlock(requireWorkspace(), block.id);
+        return activeBlockSnapshot(requireWorkspace(), block.id);
     },
     async tableBlock(node) {
         const workspace = requireWorkspace();
@@ -346,38 +264,33 @@ export const studioBuilder: BuilderHost = {
         // The block of the user stays as it is.
         if (!block || queryModeOf(block) === "sql" || isOtherNode(block, previous, node)) {
             // list_tables read this node, so a new block must read it too.
-            let stored = asked ?? getCurrentNode();
+            let blockNode = asked ?? getCurrentNode();
             if (!asked && previous) {
-                stored = findByUrl(previous.url) ?? stored;
+                blockNode = findByUrl(previous.url) ?? blockNode;
             }
             // Check before addBlock, so a refusal leaves no empty block.
-            if (!stored) {
+            if (!blockNode) {
                 throw new ToolError(NO_NODE_ERROR);
             }
             block = workspace.addBlock();
-            await giveNode(workspace, block.id, stored);
+            await assignBlockNode(workspace, block.id, blockNode);
         } else if (!hasNodeRef(block.node)) {
-            await giveNode(workspace, block.id, asked ?? getCurrentNode());
+            await assignBlockNode(workspace, block.id, asked ?? getCurrentNode());
         }
-        return mappedActiveBlock(requireWorkspace(), block.id);
+        return activeBlockSnapshot(requireWorkspace(), block.id);
     },
     pickTable(blockId, table) {
         const workspace = requireWorkspace();
-        const block = workspace.activeBlock;
-        if (!block || block.id !== blockId) {
-            throw new ToolError("The active block changed. Call get_query again.");
-        }
+        const block = activeBlockOrThrow(workspace, blockId);
         if (queryModeOf(block) === "sql") {
             throw new ToolError(SQL_BLOCK_ERROR);
         }
         workspace.pickActiveTable(table);
-        return mappedActiveBlock(workspace, blockId);
+        return activeBlockSnapshot(workspace, blockId);
     },
     writeDraft(blockId, draft, pair) {
         const workspace = requireWorkspace();
-        if (workspace.activeBlockId !== blockId) {
-            throw new ToolError("The active block changed. Call get_query again.");
-        }
+        activeBlockOrThrow(workspace, blockId);
         workspace.updateActiveDraft(draft, pair);
         // A block that waits for its seed drops a draft that does not compile.
         if (JSON.stringify(workspace.activeBlock?.draft) !== JSON.stringify(draft)) {
@@ -389,15 +302,12 @@ export const studioBuilder: BuilderHost = {
     },
     writeSql(blockId, sql) {
         const workspace = requireWorkspace();
-        const block = workspace.activeBlock;
-        if (!block || block.id !== blockId) {
-            throw new ToolError("The active block changed. Call get_query again.");
-        }
+        const block = activeBlockOrThrow(workspace, blockId);
         if (queryModeOf(block) !== "sql") {
             throw new ToolError("The block is not a SQL block. Call get_query again.");
         }
         workspace.updateBlockSql(blockId, sql);
-        return mappedActiveBlock(workspace, blockId);
+        return activeBlockSnapshot(workspace, blockId);
     },
     addSqlBlock(sql) {
         const workspace = requireWorkspace();
@@ -409,7 +319,7 @@ export const studioBuilder: BuilderHost = {
         } else {
             added = workspace.addFromSql(sql);
         }
-        return mappedActiveBlock(workspace, added.id);
+        return activeBlockSnapshot(workspace, added.id);
     },
     requireFilter() {
         return getSettings().requireQueryFilters;
@@ -420,10 +330,7 @@ export const studioBuilder: BuilderHost = {
         if (!workspace) {
             throw new ToolError(PAGE_ERROR);
         }
-        const block = workspace.activeBlock;
-        if (!block || block.id !== blockId) {
-            throw new ToolError("The active block changed. Call get_query again.");
-        }
+        const block = activeBlockOrThrow(workspace, blockId);
         const reason = QueryWorkspace.blockReason(block, getSettings().requireQueryFilters);
         if (!reason) {
             return null;
@@ -432,43 +339,31 @@ export const studioBuilder: BuilderHost = {
     },
     async preview(blockId, signal) {
         const workspace = requireWorkspace();
-        const block = workspace.activeBlock;
-        // The approval card stays open, so the user can change the block meanwhile.
-        if (!block || block.id !== blockId) {
-            throw new ToolError("The active block changed. Call get_query again.");
-        }
+        const block = activeBlockOrThrow(workspace, blockId);
         const reason = studioBuilder.runReason(blockId);
         if (reason) {
             throw new ToolError(reason);
         }
-        const compiled = block.compiled;
         const sql = sqlTextOf(block);
-        const isSql = queryModeOf(block) === "sql";
-        if (!isSql && !compiled) {
+        if (queryModeOf(block) === "sql") {
+            return runTimed(workspace.activeNode, "preview", signal, async (client, limit) => {
+                const requireFilter = getSettings().requireQueryFilters;
+                const result = await guardedPreview(client, sql, limit, requireFilter, "preview");
+                return previewRowsOf(result);
+            });
+        }
+        const compiled = block.compiled;
+        if (!compiled) {
             throw new ToolError(INCOMPLETE_ERROR);
         }
         return runTimed(workspace.activeNode, "preview", signal, async (client, limit) => {
-            let result: PreviewResult;
-            if (isSql) {
-                const guarded = await readOnlyPreview(client, sql, {
-                    signal: limit.signal,
-                    requireFilter: getSettings().requireQueryFilters
-                });
-                if (guarded.kind === "refused") {
-                    throw new ToolError(
-                        `Studio refused the SQL: ${guardReasonText(guarded.reason)}.`
-                    );
-                }
-                result = guarded.value;
-            } else {
-                // The node takes the local query shape. No output field gives an Arrow stream.
-                const payload = JSON.parse(JSON.stringify(compiled)) as Record<string, unknown>;
-                delete payload.output;
-                result = await runPreview(client, payload as unknown as QueryInput, {
-                    signal: limit.signal,
-                    limit: PREVIEW_LIMIT
-                });
-            }
+            // The node takes the local query shape. No output field gives an Arrow stream.
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { output: _output, ...payload } = compiled;
+            const result = await runPreview(client, payload as unknown as QueryInput, {
+                signal: limit.signal,
+                limit: PREVIEW_LIMIT
+            });
             if (result.cancelled) {
                 throw stoppedError(limit.timedOut(), "preview");
             }
@@ -488,10 +383,7 @@ export const studioBuilder: BuilderHost = {
     },
     async countRows(blockId, signal) {
         const workspace = requireWorkspace();
-        if (workspace.activeBlockId !== blockId) {
-            throw new ToolError("The active block changed. Call get_query again.");
-        }
-        const compiled = workspace.activeBlock?.compiled;
+        const compiled = activeBlockOrThrow(workspace, blockId).compiled;
         if (!compiled) {
             throw new ToolError(INCOMPLETE_ERROR);
         }
@@ -502,19 +394,14 @@ export const studioBuilder: BuilderHost = {
             "count",
             signal,
             async (client, limit) => {
-                const result = await readOnlyPreview(client, sql, {
-                    signal: limit.signal,
-                    requireFilter: getSettings().requireQueryFilters
-                });
-                if (result.kind === "refused") {
-                    throw new ToolError(
-                        `Studio refused the count SQL: ${guardReasonText(result.reason)}.`
-                    );
-                }
-                if (result.value.cancelled) {
-                    throw stoppedError(limit.timedOut(), "count");
-                }
-                return result.value.rows;
+                const result = await guardedPreview(
+                    client,
+                    sql,
+                    limit,
+                    getSettings().requireQueryFilters,
+                    "count"
+                );
+                return result.rows;
             }
         );
         const seconds = Math.round((performance.now() - started) / 100) / 10;
@@ -531,7 +418,10 @@ export const studioHost: StudioHost = {
         return toHostNode(getCurrentNode());
     },
     nodes() {
-        return getNodes().map((node) => ({ name: node.name, url: node.url }));
+        return hostNodes(getNodes());
+    },
+    nodeByUrl(url) {
+        return toHostNode(findByUrl(url));
     },
     tables(node) {
         return clientFor(node).tables();
@@ -557,17 +447,7 @@ export const studioHost: StudioHost = {
     runSql(node, sql, signal) {
         return runTimed(node, "query", signal, async (client, limit) => {
             // The statements of the assistant name a table and a column, so no filter is needed.
-            const guarded = await readOnlyPreview(client, sql, {
-                signal: limit.signal,
-                requireFilter: false
-            });
-            if (guarded.kind === "refused") {
-                throw new ToolError(`Studio refused the SQL: ${guardReasonText(guarded.reason)}.`);
-            }
-            const result = guarded.value;
-            if (result.cancelled) {
-                throw stoppedError(limit.timedOut(), "query");
-            }
+            const result = await guardedPreview(client, sql, limit, false, "query");
             return previewRowsOf(result);
         });
     }

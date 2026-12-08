@@ -63,9 +63,11 @@ export function makeBuilder(overrides: Partial<BuilderHost> = {}): BuilderHost {
 
 /** A studio host with two nodes and no tables. */
 export function makeHost(overrides: Partial<StudioHost> = {}): StudioHost {
-    return {
+    const host: StudioHost = {
         node: () => NODE,
         nodes: () => [NODE, DEV],
+        // A plain equality: the URL rule of Studio is tested against the real host.
+        nodeByUrl: (url) => host.nodes().find((node) => node.url === url) ?? null,
         tables: async () => [],
         tableSchema: async () => ({ fields: [], metadata: {} }),
         datasets: async () => [],
@@ -73,6 +75,7 @@ export function makeHost(overrides: Partial<StudioHost> = {}): StudioHost {
         runSql: async () => ({ columns: [], kinds: [], rows: [], truncated: false }),
         ...overrides
     };
+    return host;
 }
 
 /** Runs one tool call and gives the raw outcome. The context denies every approval unless the test passes its own. */

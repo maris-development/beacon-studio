@@ -18,6 +18,7 @@ function fakeHost() {
     const host: StudioHost = {
         node: () => A,
         nodes: () => [A],
+        nodeByUrl: () => A,
         tables: async (node) => {
             counts.tables += 1;
             if (failing.has(`tables:${node.url}`)) {

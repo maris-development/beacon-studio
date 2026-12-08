@@ -9,11 +9,6 @@ export const NODE_PARAM: JsonSchema = {
     description: "A node name or URL from list_nodes. Null uses the node of the active query."
 };
 
-// Close to normalizeUrl of the services, which core cannot import.
-function urlKey(url: string): string {
-    return url.trim().toLowerCase().replace(/\/+$/, "");
-}
-
 function nodeList(nodes: HostNode[]): string {
     return nodes.map((node) => `${node.name} (${node.url})`).join(", ");
 }
@@ -28,8 +23,7 @@ export function pickNode(host: StudioHost, value: unknown): HostNode {
         return node;
     }
     const nodes = host.nodes();
-    const key = urlKey(value);
-    const byUrl = nodes.find((node) => urlKey(node.url) === key);
+    const byUrl = host.nodeByUrl(value);
     if (byUrl) {
         return byUrl;
     }
