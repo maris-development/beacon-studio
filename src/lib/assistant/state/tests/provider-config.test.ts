@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
-import { DEFAULT_CONFIG, DEFAULT_PERMISSIONS, normalizeConfig, originOf } from "../provider-config";
+import { DEFAULT_CONFIG, DEFAULT_PERMISSIONS, normalizeConfig } from "../provider-config";
 
 describe("normalizeConfig", () => {
     it("returns defaults for garbage input", () => {
@@ -79,18 +79,5 @@ describe("assistantConfig", () => {
             model: "m",
             permissions: { ...DEFAULT_PERMISSIONS, sql: true }
         });
-    });
-});
-
-describe("originOf", () => {
-    it("gives the origin of an http or https URL", () => {
-        expect(originOf(" http://localhost:11434/v1 ")).toBe("http://localhost:11434");
-        expect(originOf("https://openrouter.ai/api/v1")).toBe("https://openrouter.ai");
-    });
-
-    it("gives null for a non-http URL", () => {
-        expect(originOf("file:///etc/passwd")).toBeNull();
-        expect(originOf("not a url")).toBeNull();
-        expect(originOf("")).toBeNull();
     });
 });

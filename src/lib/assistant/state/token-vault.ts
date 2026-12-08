@@ -8,7 +8,7 @@ import {
     withVaultDb,
     type VaultSpec
 } from "@/util/idb-vault";
-import { originOf } from "./provider-config";
+import { originOf } from "@/utils";
 
 const SESSION_KEY = "beacon-studio.assistant-token";
 const DB_NAME = "beacon-studio.assistant-vault";

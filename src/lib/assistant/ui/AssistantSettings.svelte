@@ -9,11 +9,11 @@
     import { resolveLocale } from "@/i18n";
     import { settings } from "@/stores/settings";
     import { testConnection, type ConnectionReport } from "../core/connection-test";
+    import { originOf } from "@/utils";
     import { assistantT } from "../i18n";
     import {
         assistantConfig,
         DEFAULT_PERMISSIONS,
-        originOf,
         PRESET_IDS,
         PRESET_URLS,
         providerFromConfig,

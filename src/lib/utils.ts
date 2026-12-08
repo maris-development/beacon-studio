@@ -710,3 +710,17 @@ export class VirtualPaginationArrowTableData {
         this.data = ApacheArrowUtils.orderTableByColumn(this.data, column, direction);
     }
 }
+
+/** The origin of an http or https URL, or null for anything else. */
+export function originOf(baseUrl: string): string | null {
+    try {
+        const url = new URL(baseUrl.trim());
+        // Other schemes give the origin "null", which would match every such URL.
+        if (url.protocol !== "http:" && url.protocol !== "https:") {
+            return null;
+        }
+        return url.origin;
+    } catch {
+        return null;
+    }
+}

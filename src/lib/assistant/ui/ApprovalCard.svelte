@@ -3,7 +3,8 @@
     import { assistantT, type AssistantMessageKey } from "../i18n";
     import { approvalDisclosures } from "./approval-items";
     import { assistantChat, type ToolRow } from "../state/chat.svelte";
-    import { assistantConfig, originOf } from "../state/provider-config";
+    import { assistantConfig } from "../state/provider-config";
+    import { originOf } from "@/utils";
     import { assistantWindow } from "../state/panel-state";
 
     let { rowId, approval }: { rowId: string; approval: NonNullable<ToolRow["approval"]> } =
