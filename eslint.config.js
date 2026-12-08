@@ -103,7 +103,7 @@ export default ts.config(
             "no-restricted-syntax": ["error", ...NO_LITERAL_TOAST_TEXT]
         }
     },
-    // The assistant stays apart from Studio, see spec section 5.11.
+    // The assistant is a removable part of Studio, see spec section 5.11.
     // These two rules use the typescript-eslint variant, so the stores layer rule keeps its own.
     {
         files: ["src/**/*.{ts,svelte}"],
@@ -161,22 +161,16 @@ export default ts.config(
                                 "**/state/*",
                                 "@/services/*",
                                 "@/stores/*",
-                                "@/components/*",
-                                "@/telemetry/*",
                                 "$lib/services/*",
                                 "$lib/stores/*",
-                                "$lib/components/*",
-                                "$lib/telemetry/*",
                                 "**/host",
                                 "**/ui",
                                 "**/state",
                                 "**/services/*",
-                                "**/stores/*",
-                                "**/components/*",
-                                "**/telemetry/*"
+                                "**/stores/*"
                             ],
                             message:
-                                "Boundary violation (spec section 5.11): assistant/core is pure. It imports no host, ui, state, service, store, component or telemetry."
+                                "Boundary violation (spec section 5.11): assistant/core imports no host, ui, state, service or store. Writes go through host/."
                         }
                     ]
                 }
@@ -196,12 +190,6 @@ export default ts.config(
                                 "@/telemetry/*",
                                 "@/stores/*",
                                 "!@/stores/settings",
-                                "@/components/*",
-                                "!@/components/ui",
-                                "!@/components/ui/*",
-                                "!@/components/buttons",
-                                "@/components/buttons/*",
-                                "!@/components/buttons/Button.svelte",
                                 "$lib/services/*",
                                 "$lib/telemetry/*",
                                 "$lib/stores/*",
@@ -209,16 +197,10 @@ export default ts.config(
                                 "**/services/*",
                                 "**/telemetry/*",
                                 "**/stores/*",
-                                "!**/stores/settings",
-                                "$lib/components/*",
-                                "!$lib/components/ui",
-                                "!$lib/components/ui/*",
-                                "!$lib/components/buttons",
-                                "$lib/components/buttons/*",
-                                "!$lib/components/buttons/Button.svelte"
+                                "!**/stores/settings"
                             ],
                             message:
-                                "Boundary violation (spec section 5.11): assistant state and ui reach Studio only through stores/settings, components/ui and Button."
+                                "Boundary violation (spec section 5.11): assistant state and ui import no service or telemetry, and read stores only through stores/settings. Writes go through host/."
                         }
                     ]
                 }

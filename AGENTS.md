@@ -242,11 +242,18 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
 - Only a build with `STUDIO_ASSISTANT=on` holds the assistant (`ASSISTANT_BUILD_ENABLED`). The layout imports it lazily behind that constant, so a build without the flag has no assistant code.
 - The default of `assistantEnabled` stays `true` in every build. A default from the flag would store `false` (see `setSetting`), and a later build with the flag would keep the window off.
 - Dev only: `STUDIO_ASSISTANT_PROXY=<https url>` forwards `/dev-proxy/assistant` to a provider that sends no CORS headers.
+- The assistant is a removable part, not an isolated one.
+  - Studio never imports the assistant, except the lazy import in `+layout.svelte` behind `ASSISTANT_BUILD_ENABLED`.
+  - The assistant changes Studio state (workspace, stores, services) only through `host/`.
+  - The assistant reuses shared Studio code: `@/utils`, types, domain modules, `components/ui`. Look for an existing helper before you write one. Put a small helper in `@/utils`, not in a new file.
 - Folders and their imports (ESLint checks them):
-  - `core/`: pure TypeScript. It imports no `host`, `ui`, `state`, service, store, component or telemetry. Tests pass a fake `StudioHost` or `BuilderHost`.
+  - `core/`: plain TypeScript. It imports no `host`, `ui`, `state`, service or store. Tests pass a fake `StudioHost` or `BuilderHost`.
   - `host/`: the only folder that calls Studio services, stores and `QueryWorkspace`.
-  - `state/` and `ui/`: reach Studio only through `stores/settings`, `components/ui` and `Button`.
-- `SQLQueryBuilder.toSQL` (`beacon-api/query`) imports `@/utils`, which imports `$app/navigation`. Only `host/` calls it.
+  - `state/` and `ui/`: read Studio stores only through `stores/settings`. They import no service or telemetry.
+- Contracts live in named files: `core/tool-contract.ts` (tools), `core/chat-protocol.ts` (provider), `core/host-api.ts` (host). Do not add a `types.ts` or `models/` folder. A type that Studio also needs goes into Studio (`app-pages.ts`, `geo/map-camera.ts`).
+- Tool error texts live in `core/tool-errors.ts`. A tool with a permission sets `ToolEntry.permission`, and the tool runner filters the list and checks each call.
+- `pickNode` matches a node URL through `StudioHost.nodeByUrl`, so it uses the URL rule of Studio (`originOf` in `@/utils`).
+- `util/idb-vault.ts` holds the encrypted IndexedDB code for `services/admin-vault.ts` and `assistant/state/token-vault.ts`. Each vault keeps its own database name, version and stores.
 - Seams in Studio: the flag (`vite.config.ts`, `build-info.ts`), the layout mount, the `assistantEnabled` setting, `registerModuleCatalog` in `i18n/index.ts`, `stores/active-page.svelte.ts`, and the boundary rules in `eslint.config.js`. A new seam needs a reason.
 - `stores/active-page.svelte.ts` is neutral. A page calls `setActivePage({ page, workspace })` on mount. The workbench, the map viewer, the table explorer and the chart explorer do that now.
 - The result pages also register `applyView`. `set_chart` and `set_map_view` exist only on their own page. They apply through the page controller, because a write to `block.view` does not reach a mounted page. `show_view` navigates with `goto`, and the result page runs the query.
