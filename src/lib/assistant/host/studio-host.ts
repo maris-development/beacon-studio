@@ -18,10 +18,10 @@ import { hasNodeRef, queryModeOf, sqlTextOf, type StoredQuery } from "@/stores/s
 import type {
     BuilderBlock,
     BuilderHost,
-    ColumnKind,
     HostNode,
     PreviewRows,
     StudioHost,
+    ValueFormat,
     ViewId
 } from "../core/host-api";
 import { ToolError } from "../core/tool-contract";
@@ -59,7 +59,7 @@ function toSql(compiled: CompiledQuery): string {
 }
 
 // The kind of a column from its Arrow type. A dictionary column counts as its value type.
-function kindOf(type: unknown): ColumnKind {
+function kindOf(type: unknown): ValueFormat {
     if (!(type instanceof DataType)) {
         return "other";
     }

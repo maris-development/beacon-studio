@@ -3,7 +3,7 @@ import { compileDraft, type QueryDraft } from "@/query/draft";
 import type { ColumnInfo } from "../table-schema";
 import {
     columnKind,
-    describeFilter,
+    filterInputOf,
     withBox,
     withColumnFilters,
     withColumns,
@@ -244,19 +244,19 @@ describe("draft edits", () => {
     });
 
     it("describes a filter as an input", () => {
-        expect(describeFilter({ type: "range_numeric", min: 1, max: 2 })).toEqual({
+        expect(filterInputOf({ type: "range_numeric", min: 1, max: 2 })).toEqual({
             op: "between",
             value: null,
             min: 1,
             max: 2
         });
-        expect(describeFilter({ type: "not_equals_string", value: "a" })).toEqual({
+        expect(filterInputOf({ type: "not_equals_string", value: "a" })).toEqual({
             op: "neq",
             value: "a",
             min: null,
             max: null
         });
-        expect(describeFilter({ type: "is_null" })).toEqual({ op: "is_null", ...NO_VALUES });
+        expect(filterInputOf({ type: "is_null" })).toEqual({ op: "is_null", ...NO_VALUES });
     });
 
     it("keeps a boolean column for null checks only", () => {

@@ -90,12 +90,12 @@ export interface BuilderHost {
 }
 
 /** How the host reads a column: Arrow gives a date and a timestamp as epoch milliseconds. */
-export type ColumnKind = "date" | "timestamp" | "other";
+export type ValueFormat = "date" | "timestamp" | "other";
 
 export interface PreviewRows {
     columns: string[];
     /** One entry per column, in the order of `columns`. */
-    kinds: ColumnKind[];
+    kinds: ValueFormat[];
     rows: Record<string, unknown>[];
     truncated: boolean;
 }

@@ -30,7 +30,7 @@ export interface FilterInput {
     max: string | number | null;
 }
 
-export type ColumnKind = "numeric" | "string" | "dictionary" | "timestamp" | "date" | "other";
+export type FilterKind = "numeric" | "string" | "dictionary" | "timestamp" | "date" | "other";
 
 export type EditResult = { ok: true; draft: QueryDraft } | { ok: false; error: string };
 
@@ -57,7 +57,7 @@ const OP_PREFIX: Record<string, string> = {
     neq: "not_equals"
 };
 
-export function columnKind(dataType: unknown): ColumnKind {
+export function columnKind(dataType: unknown): FilterKind {
     if (isDateDataType(dataType)) {
         return "date";
     }
@@ -95,7 +95,7 @@ function fail(error: string): EditResult {
     return { ok: false, error };
 }
 
-function allowedOps(kind: ColumnKind): FilterOp[] | null {
+function allowedOps(kind: FilterKind): FilterOp[] | null {
     if (kind === "dictionary") {
         return DICTIONARY_OPS;
     }
@@ -105,7 +105,7 @@ function allowedOps(kind: ColumnKind): FilterOp[] | null {
     return null;
 }
 
-function valueKindOf(kind: ColumnKind): ValueKind {
+function valueKindOf(kind: FilterKind): ValueKind {
     if (kind === "numeric") {
         return "numeric";
     }
@@ -122,7 +122,7 @@ function describeValue(value: string | number | null): string {
 // Read one value for the column kind. A string gives the error text.
 function readValue(
     column: ColumnInfo,
-    kind: ColumnKind,
+    kind: FilterKind,
     value: string | number | null
 ): { value: string | number } | { error: string } {
     if (value === null || value === undefined || value === "") {
@@ -185,7 +185,7 @@ function toSelected(filter: ParameterFilterType): SelectedFilterType {
 
 function buildFilter(
     column: ColumnInfo,
-    kind: ColumnKind,
+    kind: FilterKind,
     input: FilterInput
 ): EditResult | ParameterFilterType {
     const allowed = allowedOps(kind);
@@ -338,7 +338,7 @@ const REVERSE_OPS = Object.fromEntries(
     Object.entries(OP_PREFIX).map(([op, prefix]) => [prefix, op as FilterOp])
 ) as Record<string, FilterOp>;
 
-export function describeFilter(filter: ParameterFilterType): FilterInput {
+export function filterInputOf(filter: ParameterFilterType): FilterInput {
     if (filter.type === "is_null" || filter.type === "is_not_null") {
         return { op: filter.type, value: null, min: null, max: null };
     }

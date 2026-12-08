@@ -1,3 +1,5 @@
+import type { PreviewRows, ValueFormat } from "./host-api";
+
 export const PREVIEW_LIMIT = 100;
 export const MODEL_ROW_LIMIT = 20;
 export const MODEL_TEXT_LIMIT = 200;
@@ -10,8 +12,6 @@ export interface ColumnSummary {
 }
 
 type ModelCell = string | number | boolean | null;
-
-export type DateKind = "date" | "timestamp";
 
 // Epoch milliseconds of a number, bigint or Date, or null when it is no valid time.
 function epochOf(value: unknown): number | null {
@@ -29,19 +29,12 @@ function epochOf(value: unknown): number | null {
     return ms;
 }
 
-function timeText(ms: number, kind: DateKind): string {
+function timeText(ms: number, format: ValueFormat): string {
     const text = new Date(ms).toISOString();
-    if (kind === "date") {
+    if (format === "date") {
         return text.slice(0, 10);
     }
     return text;
-}
-
-function dateKindOf(kind: string | undefined): DateKind | null {
-    if (kind === "date" || kind === "timestamp") {
-        return kind;
-    }
-    return null;
 }
 
 function cutText(text: string): string {
@@ -49,13 +42,6 @@ function cutText(text: string): string {
         return text.slice(0, MODEL_TEXT_LIMIT) + "…";
     }
     return text;
-}
-
-function dateText(value: Date): string {
-    if (Number.isNaN(value.getTime())) {
-        return "Invalid Date";
-    }
-    return value.toISOString();
 }
 
 function bigintCell(value: bigint): string | number {
@@ -78,18 +64,14 @@ function objectText(value: object): string {
     }
 }
 
-function isBinary(value: unknown): value is ArrayBufferView {
-    return ArrayBuffer.isView(value);
-}
-
-function modelCell(value: unknown, dateKind: DateKind | null = null): ModelCell {
+function modelCell(value: unknown, format: ValueFormat = "other"): ModelCell {
     if (value === null || value === undefined) {
         return null;
     }
-    if (dateKind) {
+    if (format !== "other") {
         const ms = epochOf(value);
         if (ms !== null) {
-            return timeText(ms, dateKind);
+            return timeText(ms, format);
         }
     }
     if (typeof value === "number") {
@@ -99,11 +81,7 @@ function modelCell(value: unknown, dateKind: DateKind | null = null): ModelCell 
         return String(value);
     }
     if (typeof value === "bigint") {
-        const cell = bigintCell(value);
-        if (typeof cell === "string") {
-            return cutText(cell);
-        }
-        return cell;
+        return bigintCell(value);
     }
     if (typeof value === "boolean") {
         return value;
@@ -112,9 +90,13 @@ function modelCell(value: unknown, dateKind: DateKind | null = null): ModelCell 
         return cutText(value);
     }
     if (value instanceof Date) {
-        return dateText(value);
+        const ms = epochOf(value);
+        if (ms === null) {
+            return "Invalid Date";
+        }
+        return timeText(ms, "timestamp");
     }
-    if (isBinary(value)) {
+    if (ArrayBuffer.isView(value)) {
         return `<${value.byteLength} bytes>`;
     }
     if (typeof value === "object") {
@@ -124,17 +106,12 @@ function modelCell(value: unknown, dateKind: DateKind | null = null): ModelCell 
 }
 
 /** The rows as the model reads them: at most `max` rows, plain values, cut text. */
-export function modelRows(
-    rows: Record<string, unknown>[],
-    max: number,
-    columns: string[] = [],
-    kinds: string[] = []
-): Record<string, ModelCell>[] {
-    return rows.slice(0, max).map((row) => {
+export function modelRows(preview: PreviewRows, max: number): Record<string, ModelCell>[] {
+    return preview.rows.slice(0, max).map((row) => {
         const out: Record<string, ModelCell> = {};
-        for (const [key, value] of Object.entries(row)) {
-            out[key] = modelCell(value, dateKindOf(kinds[columns.indexOf(key)]));
-        }
+        preview.columns.forEach((name, index) => {
+            out[name] = modelCell(row[name], preview.kinds[index]);
+        });
         return out;
     });
 }
@@ -145,11 +122,11 @@ interface RankedValue {
     shown: string | number;
 }
 
-function candidateOf(value: unknown, dateKind: DateKind | null): RankedValue | null {
-    if (dateKind) {
+function candidateOf(value: unknown, format: ValueFormat): RankedValue | null {
+    if (format !== "other") {
         const ms = epochOf(value);
         if (ms !== null) {
-            return { kind: "date", order: ms, shown: timeText(ms, dateKind) };
+            return { kind: "date", order: ms, shown: timeText(ms, format) };
         }
     }
     if (typeof value === "number") {
@@ -164,30 +141,29 @@ function candidateOf(value: unknown, dateKind: DateKind | null): RankedValue | n
     if (typeof value === "string") {
         return { kind: "text", order: value, shown: cutText(value) };
     }
-    if (value instanceof Date && !Number.isNaN(value.getTime())) {
-        return { kind: "date", order: value.getTime(), shown: dateText(value) };
+    if (value instanceof Date) {
+        const ms = epochOf(value);
+        if (ms !== null) {
+            return { kind: "date", order: ms, shown: timeText(ms, "timestamp") };
+        }
     }
     return null;
 }
 
 /** Min, max and null count of each column. Binary, boolean and object values give no min or max. */
-export function summariseColumns(
-    columns: string[],
-    rows: Record<string, unknown>[],
-    kinds: string[] = []
-): ColumnSummary[] {
-    return columns.map((name, index) => {
-        const dateKind = dateKindOf(kinds[index]);
+export function summariseColumns(preview: PreviewRows): ColumnSummary[] {
+    return preview.columns.map((name, index) => {
+        const format = preview.kinds[index] ?? "other";
         let nulls = 0;
         let min: RankedValue | null = null;
         let max: RankedValue | null = null;
-        for (const row of rows) {
+        for (const row of preview.rows) {
             const value = row[name];
             if (value === null || value === undefined) {
                 nulls += 1;
                 continue;
             }
-            const candidate = candidateOf(value, dateKind);
+            const candidate = candidateOf(value, format);
             // Only values of the first kind count, so the compare stays in one type.
             if (!candidate || (min && min.kind !== candidate.kind)) {
                 continue;

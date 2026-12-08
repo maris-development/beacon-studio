@@ -7,7 +7,7 @@ import {
     withColumnFilters,
     withColumns,
     withTimeRange,
-    describeFilter,
+    filterInputOf,
     type EditResult,
     type FilterInput,
     type FilterOp
@@ -40,7 +40,7 @@ const NULLABLE_VALUE = { type: ["string", "number", "null"] };
 const NULLABLE_STRING = { type: ["string", "null"] };
 
 // The state of one block, as `get_query` and every write tool give it.
-function describeQuery(
+function getQueryBlockState(
     block: BuilderBlock,
     draft: QueryDraft | null,
     pair: CoordinatePair | null,
@@ -76,7 +76,7 @@ function describeQuery(
         columns: draft.selectedFields.map((field) => ({
             name: field.name,
             type: dataTypeToString(field.type),
-            filters: field.selected_filters.map((filter) => describeFilter(filter.filter_value))
+            filters: field.selected_filters.map((filter) => filterInputOf(filter.filter_value))
         })),
         area,
         coordinate_columns: resolveCoordinateColumns(pair, names),
@@ -85,13 +85,15 @@ function describeQuery(
     };
 }
 
-interface Target {
+interface TableTarget {
     block: BuilderBlock;
     node: HostNode;
     draft: QueryDraft;
 }
 
-async function writeTarget(builder: BuilderHost): Promise<{ block: BuilderBlock; node: HostNode }> {
+async function requireBuilderBlock(
+    builder: BuilderHost
+): Promise<{ block: BuilderBlock; node: HostNode }> {
     requireWorkbench(builder);
     const block = await builder.builderBlock();
     if (block.mode === "sql") {
@@ -103,15 +105,15 @@ async function writeTarget(builder: BuilderHost): Promise<{ block: BuilderBlock;
     return { block, node: block.node };
 }
 
-async function tableTarget(builder: BuilderHost): Promise<Target> {
-    const { block, node } = await writeTarget(builder);
+async function requireTableDraft(builder: BuilderHost): Promise<TableTarget> {
+    const { block, node } = await requireBuilderBlock(builder);
     if (!block.draft || block.draft.tableName === "") {
         throw new ToolError(NO_TABLE_ERROR);
     }
     return { block, node, draft: block.draft };
 }
 
-async function columnsOf(cache: MetadataCache, target: Target): Promise<ColumnInfo[]> {
+async function columnsOf(cache: MetadataCache, target: TableTarget): Promise<ColumnInfo[]> {
     const schema = await cache.schema(target.node, target.draft.tableName);
     return schema.columns;
 }
@@ -159,7 +161,7 @@ export function queryReadTools(builder: BuilderHost): ToolEntry[] {
             if (!block) {
                 return { node: null, block: null, mode: "builder", table: null, pending: true };
             }
-            return describeQuery(block, block.draft, block.coordinateColumns, block.compiled);
+            return getQueryBlockState(block, block.draft, block.coordinateColumns, block.compiled);
         }
     };
 
@@ -196,7 +198,7 @@ export function builderTools(
         block: BuilderBlock,
         draft: QueryDraft,
         pair: CoordinatePair | null
-    ): object => describeQuery(block, draft, pair, builder.block()?.compiled ?? null);
+    ): object => getQueryBlockState(block, draft, pair, builder.block()?.compiled ?? null);
 
     const countRows: ToolEntry = {
         name: "count_rows",
@@ -240,7 +242,12 @@ export function builderTools(
             }
             const table = resolveTable(await cache.tables(block.node), String(args.table_name));
             const picked = builder.pickTable(block.id, table);
-            return describeQuery(picked, picked.draft, picked.coordinateColumns, picked.compiled);
+            return getQueryBlockState(
+                picked,
+                picked.draft,
+                picked.coordinateColumns,
+                picked.compiled
+            );
         }
     };
 
@@ -252,7 +259,7 @@ export function builderTools(
             columns: { type: "array", items: { type: "string" }, maxItems: MAX_COLUMNS }
         }),
         async run(args) {
-            const target = await tableTarget(builder);
+            const target = await requireTableDraft(builder);
             const names = (args.columns as unknown[]).map(String);
             if (names.length === 0) {
                 throw new ToolError("Give at least one column.");
@@ -290,7 +297,7 @@ export function builderTools(
             }
         }),
         async run(args) {
-            const target = await tableTarget(builder);
+            const target = await requireTableDraft(builder);
             const columns = await columnsOf(cache, target);
             const column = resolveColumn(columns, target.draft.tableName, String(args.column));
             const draft = editedDraft(
@@ -311,7 +318,7 @@ export function builderTools(
             end: NULLABLE_STRING
         }),
         async run(args) {
-            const target = await tableTarget(builder);
+            const target = await requireTableDraft(builder);
             const columns = await columnsOf(cache, target);
             const column = resolveColumn(columns, target.draft.tableName, String(args.column));
             const draft = editedDraft(
@@ -333,7 +340,7 @@ export function builderTools(
             north: { type: "number" }
         }),
         async run(args) {
-            const target = await tableTarget(builder);
+            const target = await requireTableDraft(builder);
             const names = target.draft.selectedFields.map((field) => field.name);
             const pair = resolveCoordinateColumns(target.block.coordinateColumns, names);
             const box = {

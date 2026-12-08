@@ -623,15 +623,15 @@ describe("get_column_values", () => {
             sql: (sql) => {
                 if (sql.includes("MIN(")) {
                     return {
-                        columns: [],
-                        kinds: [],
+                        columns: ["min", "max", "nulls", "distinct_count"],
+                        kinds: ["other", "other", "other", "other"],
                         rows: [{ min: long, max: long, nulls: 0n, distinct_count: 1n }],
                         truncated: false
                     };
                 }
                 return {
-                    columns: [],
-                    kinds: [],
+                    columns: ["value", "count"],
+                    kinds: ["other", "other"],
                     rows: [{ value: long, count: 1n }],
                     truncated: false
                 };

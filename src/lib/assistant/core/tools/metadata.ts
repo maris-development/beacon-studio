@@ -20,7 +20,7 @@ const MAX_DATASETS = 50;
 const NULLABLE_STRING = { type: ["string", "null"] };
 const NULLABLE_OFFSET = { type: ["integer", "null"], minimum: 0 };
 
-function cut(text: string): string {
+function truncateDescription(text: string): string {
     if (text.length <= MAX_DESCRIPTION) {
         return text;
     }
@@ -78,16 +78,16 @@ export function resolveTable(tables: string[], name: string): string {
 function withDescription<T extends object>(
     row: T,
     description: string | null,
-    allowed: boolean
+    showDescriptions: boolean
 ): T {
-    if (allowed && description) {
-        return { ...row, description: cut(description) };
+    if (showDescriptions && description) {
+        return { ...row, description: truncateDescription(description) };
     }
     return row;
 }
 
-function columnMatches(words: string[], column: ColumnInfo, allowed: boolean): boolean {
-    if (allowed) {
+function columnMatches(words: string[], column: ColumnInfo, showDescriptions: boolean): boolean {
+    if (showDescriptions) {
         return matches(words, column.name, column.description);
     }
     return matches(words, column.name);
@@ -111,11 +111,11 @@ function typeMatches(prefixes: string[], type: string): boolean {
     return prefixes.some((prefix) => lower.startsWith(prefix));
 }
 
-function columnRow(column: ColumnInfo, allowed: boolean): object {
+function columnRow(column: ColumnInfo, showDescriptions: boolean): object {
     return withDescription(
         { name: column.name, type: column.type, nullable: column.nullable },
         column.description,
-        allowed
+        showDescriptions
     );
 }
 
@@ -133,11 +133,11 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
         async run(args, ctx) {
             const node = pickNode(host, args.node);
             const words = searchWords(args.search);
-            const allowed = ctx.permissions.descriptions;
+            const showDescriptions = ctx.permissions.descriptions;
             const tables = await cache.tables(node);
             let schemas = new Map<string, { description: string | null } | null>();
             // A search reads every schema, because the topic of a table is often only in its description.
-            if (allowed && words.length > 0) {
+            if (showDescriptions && words.length > 0) {
                 schemas = await cache.schemas(node, tables);
             }
             const all = tables.filter((table) =>
@@ -145,7 +145,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             );
             const offset = offsetOf(args.offset);
             const found = pageOf(all, offset, TABLE_PAGE);
-            if (allowed && words.length === 0) {
+            if (showDescriptions && words.length === 0) {
                 schemas = await cache.schemas(node, found.items);
             }
             return {
@@ -154,7 +154,11 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 offset,
                 next_offset: found.next_offset,
                 tables: found.items.map((name) =>
-                    withDescription({ name }, schemas.get(name)?.description ?? null, allowed)
+                    withDescription(
+                        { name },
+                        schemas.get(name)?.description ?? null,
+                        showDescriptions
+                    )
                 )
             };
         }
@@ -174,10 +178,10 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             const node = pickNode(host, args.node);
             const table = resolveTable(await cache.tables(node), String(args.table_name));
             const schema = await cache.schema(node, table);
-            const allowed = ctx.permissions.descriptions;
+            const showDescriptions = ctx.permissions.descriptions;
             const words = searchWords(args.search);
             const columns = schema.columns.filter((column) =>
-                columnMatches(words, column, allowed)
+                columnMatches(words, column, showDescriptions)
             );
             const offset = offsetOf(args.offset);
             const found = pageOf(columns, offset, COLUMN_PAGE);
@@ -188,10 +192,10 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                     total_columns: found.total,
                     offset,
                     next_offset: found.next_offset,
-                    columns: found.items.map((column) => columnRow(column, allowed))
+                    columns: found.items.map((column) => columnRow(column, showDescriptions))
                 },
                 schema.description,
-                allowed
+                showDescriptions
             );
         }
     };
@@ -237,7 +241,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             if (words.length === 0 && types.length === 0) {
                 throw new ToolError("Give search, types or both.");
             }
-            const allowed = ctx.permissions.descriptions;
+            const showDescriptions = ctx.permissions.descriptions;
             const tables = await cache.tables(node);
             const schemas = await cache.schemas(node, tables);
             const found: { table: string; column: ColumnInfo }[] = [];
@@ -249,7 +253,10 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                     continue;
                 }
                 for (const column of schema.columns) {
-                    if (columnMatches(words, column, allowed) && typeMatches(types, column.type)) {
+                    if (
+                        columnMatches(words, column, showDescriptions) &&
+                        typeMatches(types, column.type)
+                    ) {
                         found.push({ table, column });
                     }
                 }
@@ -263,7 +270,7 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                     group = { table, columns: [] };
                     groups.push(group);
                 }
-                group.columns.push(columnRow(column, allowed));
+                group.columns.push(columnRow(column, showDescriptions));
             }
             return {
                 node: node.name,
@@ -350,7 +357,7 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
             }
             const stats = await host.runSql(node, statements[0], ctx.signal);
             const top = await host.runSql(node, statements[1], ctx.signal);
-            const summary = modelRows(stats.rows, 1, stats.columns, stats.kinds)[0] ?? {};
+            const summary = modelRows(stats, 1)[0] ?? {};
             return {
                 node: node.name,
                 table,
@@ -359,7 +366,7 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
                 max: summary.max ?? null,
                 nulls: summary.nulls ?? null,
                 distinct_count: summary.distinct_count ?? null,
-                values: modelRows(top.rows, TOP_VALUES, top.columns, top.kinds).map((row) => ({
+                values: modelRows(top, TOP_VALUES).map((row) => ({
                     value: row.value,
                     count: row.count
                 }))
