@@ -76,13 +76,17 @@ export function columnKind(dataType: unknown): ColumnKind {
     return "other";
 }
 
+function fieldOf(column: ColumnInfo): SelectedField {
+    return { name: column.name, type: column.dataType as DataType, selected_filters: [] };
+}
+
 export function withColumns(draft: QueryDraft, columns: ColumnInfo[]): QueryDraft {
     const selectedFields = columns.map((column): SelectedField => {
         const kept = draft.selectedFields.find((field) => field.name === column.name);
         if (kept) {
             return kept;
         }
-        return { name: column.name, type: column.dataType as DataType, selected_filters: [] };
+        return fieldOf(column);
     });
     return { ...draft, selectedFields };
 }
@@ -229,12 +233,7 @@ function withField(
 ): QueryDraft {
     const exists = draft.selectedFields.some((field) => field.name === column.name);
     if (!exists) {
-        const added: SelectedField = {
-            name: column.name,
-            type: column.dataType as DataType,
-            selected_filters: []
-        };
-        return { ...draft, selectedFields: [...draft.selectedFields, update(added)] };
+        return { ...draft, selectedFields: [...draft.selectedFields, update(fieldOf(column))] };
     }
     return {
         ...draft,
@@ -335,14 +334,9 @@ export function withBox(draft: QueryDraft, box: Box, pair: CoordinatePair | null
     return { ok: true, draft: { ...draft, spatialFilter: makeRingSelection("box", ring) } };
 }
 
-const REVERSE_OPS: Record<string, FilterOp> = {
-    greater_than: "gt",
-    greater_than_or_equals: "gte",
-    less_than: "lt",
-    less_than_or_equals: "lte",
-    equals: "eq",
-    not_equals: "neq"
-};
+const REVERSE_OPS = Object.fromEntries(
+    Object.entries(OP_PREFIX).map(([op, prefix]) => [prefix, op as FilterOp])
+) as Record<string, FilterOp>;
 
 export function describeFilter(filter: ParameterFilterType): FilterInput {
     if (filter.type === "is_null" || filter.type === "is_not_null") {

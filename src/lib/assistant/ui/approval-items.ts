@@ -2,7 +2,7 @@ import type { ApprovalRequest, AssistantPermissions } from "../core/tool-contrac
 import type { AssistantMessageKey } from "../i18n";
 
 /** The message keys of what the provider gets after an approval. */
-export function approvalItems(
+export function approvalDisclosures(
     kind: ApprovalRequest["kind"],
     permissions: AssistantPermissions
 ): AssistantMessageKey[] {

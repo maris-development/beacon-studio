@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PageId } from "@/app-pages";
 import type { BuilderBlock, BuilderHost } from "../../host-api";
-import { guardReasonText, sqlReadTools, sqlTools } from "../sql";
+import { guardReasonText } from "../../tool-errors";
+import { sqlReadTools, sqlTools } from "../sql";
 import {
     makeBlock as sharedBlock,
     makeBuilder as sharedBuilder,
@@ -47,7 +48,7 @@ function makeBuilder(
 }
 
 async function run(builder: BuilderHost, name: string, args: unknown = {}, permissions = SQL_ON) {
-    const tools = [...sqlReadTools(builder), ...sqlTools(builder, permissions)];
+    const tools = [...sqlReadTools(builder), ...sqlTools(builder)];
     return runTool(tools, name, args, { permissions });
 }
 
@@ -163,7 +164,7 @@ describe("set_sql", () => {
     it("refuses a write when the permission goes off", async () => {
         const { builder, writes, adds } = makeBuilder(makeBlock());
         const outcome = await runRaw(
-            sqlTools(builder, SQL_ON),
+            sqlTools(builder),
             "set_sql",
             { sql: "SELECT 2" },
             {

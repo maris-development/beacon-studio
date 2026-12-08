@@ -15,22 +15,11 @@ import {
 import type { BuilderBlock, BuilderHost, HostNode, StudioHost } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
 import type { ColumnInfo } from "../table-schema";
-import { ToolError, type AssistantPermissions, type ToolEntry } from "../tool-contract";
-import {
-    INCOMPLETE_ERROR,
-    NO_NODE_ERROR,
-    NO_TABLE_ERROR,
-    requirePage,
-    requireWorkbench,
-    resolveColumn,
-    SQL_BLOCK_ERROR,
-    strictObject
-} from "./common";
-import { columnValuesTools, metadataTools, resolveTable } from "./metadata";
-import { NODE_PARAM, nodeTools, pickNode } from "./nodes";
-import { previewTools } from "./preview";
-import { sqlReadTools, sqlTools } from "./sql";
-import { viewTools } from "./views";
+import { ToolError, type ToolEntry } from "../tool-contract";
+import { INCOMPLETE_ERROR, NO_NODE_ERROR, NO_TABLE_ERROR, SQL_BLOCK_ERROR } from "../tool-errors";
+import { requirePage, requireWorkbench, resolveColumn, strictObject } from "./tool-support";
+import { resolveTable } from "./metadata";
+import { NODE_PARAM, pickNode } from "./nodes";
 
 const MAX_COLUMNS = 100;
 const MAX_FILTERS = 10;
@@ -50,15 +39,6 @@ const FILTER_OPS: FilterOp[] = [
 const NULLABLE_VALUE = { type: ["string", "number", "null"] };
 const NULLABLE_STRING = { type: ["string", "null"] };
 
-export { INCOMPLETE_ERROR };
-
-function nodeName(node: HostNode | null): string | null {
-    if (!node) {
-        return null;
-    }
-    return node.name;
-}
-
 // The state of one block, as `get_query` and every write tool give it.
 function describeQuery(
     block: BuilderBlock,
@@ -66,7 +46,7 @@ function describeQuery(
     pair: CoordinatePair | null,
     compiled: CompiledQuery | null
 ): object {
-    const node = nodeName(block.node);
+    const node = block.node?.name ?? null;
     if (block.mode === "sql") {
         return { node, block: block.name, mode: "sql" };
     }
@@ -209,8 +189,7 @@ export function queryReadTools(builder: BuilderHost): ToolEntry[] {
 export function builderTools(
     host: StudioHost,
     builder: BuilderHost,
-    cache: MetadataCache,
-    permissions: AssistantPermissions
+    cache: MetadataCache
 ): ToolEntry[] {
     // The block that the tool read is old after a write, so read the compiled query again.
     const describeWritten = (
@@ -224,11 +203,8 @@ export function builderTools(
         description:
             "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before the user clicks Run.",
         parameters: strictObject({}),
+        permission: "count",
         async run(_args, ctx) {
-            // The user can turn the permission off during a turn.
-            if (!ctx.permissions.count) {
-                throw new ToolError("Counting rows is off in the assistant settings.");
-            }
             requireWorkbench(builder);
             const block = builder.block();
             if (block?.mode === "sql") {
@@ -372,38 +348,5 @@ export function builderTools(
         }
     };
 
-    const reads: ToolEntry[] = [];
-    if (permissions.count) {
-        reads.push(countRows);
-    }
-    return [...reads, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
-}
-
-/** The tools of one turn: metadata always, query reads on every page, writes only on the workbench. */
-export function toolsForPage(
-    host: StudioHost,
-    builder: BuilderHost,
-    cache: MetadataCache,
-    permissions: AssistantPermissions
-): ToolEntry[] {
-    const tools = [...metadataTools(host, cache), ...nodeTools(host)];
-    if (permissions.statistics) {
-        tools.push(...columnValuesTools(host, cache));
-    }
-    if (builder.page()) {
-        tools.push(
-            ...viewTools(builder, cache),
-            ...queryReadTools(builder),
-            ...sqlReadTools(builder)
-        );
-    }
-    if (builder.page() !== "workbench") {
-        return tools;
-    }
-    return [
-        ...tools,
-        ...builderTools(host, builder, cache, permissions),
-        ...sqlTools(builder, permissions),
-        ...previewTools(builder)
-    ];
+    return [countRows, setTable, setColumns, setColumnFilters, setTimeRange, setArea];
 }

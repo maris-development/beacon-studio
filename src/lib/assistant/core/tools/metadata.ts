@@ -5,8 +5,7 @@ import type { MetadataCache } from "../metadata-cache";
 import { modelRows } from "../summarise";
 import type { ColumnInfo } from "../table-schema";
 import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../tool-contract";
-import type { JsonSchema } from "../validate";
-import { resolveColumn } from "./common";
+import { resolveColumn, matchName, strictObject } from "./tool-support";
 import { NODE_PARAM, pickNode } from "./nodes";
 
 const TABLE_PAGE = 50;
@@ -20,15 +19,6 @@ const MAX_DATASETS = 50;
 
 const NULLABLE_STRING = { type: ["string", "null"] };
 const NULLABLE_OFFSET = { type: ["integer", "null"], minimum: 0 };
-
-function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
-    return {
-        type: "object",
-        properties,
-        required: Object.keys(properties),
-        additionalProperties: false
-    };
-}
 
 function cut(text: string): string {
     if (text.length <= MAX_DESCRIPTION) {
@@ -64,21 +54,23 @@ function offsetOf(value: unknown): number {
     return 0;
 }
 
-function nextOffset(offset: number, pageLength: number, total: number): number | null {
-    if (offset + pageLength >= total) {
-        return null;
+function pageOf<T>(
+    items: T[],
+    offset: number,
+    size: number
+): { total: number; offset: number; next_offset: number | null; items: T[] } {
+    const page = items.slice(offset, offset + size);
+    let next: number | null = null;
+    if (offset + page.length < items.length) {
+        next = offset + page.length;
     }
-    return offset + pageLength;
+    return { total: items.length, offset, next_offset: next, items: page };
 }
 
 export function resolveTable(tables: string[], name: string): string {
-    if (tables.includes(name)) {
-        return name;
-    }
-    const lower = name.toLowerCase();
-    const found = tables.filter((table) => table.toLowerCase() === lower);
-    if (found.length === 1) {
-        return found[0];
+    const found = matchName(tables, name);
+    if (found !== null) {
+        return found;
     }
     throw new ToolError(`Unknown table "${name}". Call list_tables to find table names.`);
 }
@@ -152,16 +144,16 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 matches(words, table, schemas.get(table)?.description ?? null)
             );
             const offset = offsetOf(args.offset);
-            const page = all.slice(offset, offset + TABLE_PAGE);
+            const found = pageOf(all, offset, TABLE_PAGE);
             if (allowed && words.length === 0) {
-                schemas = await cache.schemas(node, page);
+                schemas = await cache.schemas(node, found.items);
             }
             return {
                 node: node.name,
-                total: all.length,
+                total: found.total,
                 offset,
-                next_offset: nextOffset(offset, page.length, all.length),
-                tables: page.map((name) =>
+                next_offset: found.next_offset,
+                tables: found.items.map((name) =>
                     withDescription({ name }, schemas.get(name)?.description ?? null, allowed)
                 )
             };
@@ -188,15 +180,15 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 columnMatches(words, column, allowed)
             );
             const offset = offsetOf(args.offset);
-            const page = columns.slice(offset, offset + COLUMN_PAGE);
+            const found = pageOf(columns, offset, COLUMN_PAGE);
             return withDescription(
                 {
                     node: node.name,
                     table,
-                    total_columns: columns.length,
+                    total_columns: found.total,
                     offset,
-                    next_offset: nextOffset(offset, page.length, columns.length),
-                    columns: page.map((column) => columnRow(column, allowed))
+                    next_offset: found.next_offset,
+                    columns: found.items.map((column) => columnRow(column, allowed))
                 },
                 schema.description,
                 allowed
@@ -263,9 +255,9 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 }
             }
             const offset = offsetOf(args.offset);
-            const page = found.slice(offset, offset + MATCH_PAGE);
+            const page = pageOf(found, offset, MATCH_PAGE);
             const groups: { table: string; columns: object[] }[] = [];
-            for (const { table, column } of page) {
+            for (const { table, column } of page.items) {
                 let group = groups[groups.length - 1];
                 if (!group || group.table !== table) {
                     group = { table, columns: [] };
@@ -275,10 +267,10 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             }
             return {
                 node: node.name,
-                total_matches: found.length,
+                total_matches: page.total,
                 total_tables: new Set(found.map((match) => match.table)).size,
                 offset,
-                next_offset: nextOffset(offset, page.length, found.length),
+                next_offset: page.next_offset,
                 unreadable_tables: unreadable,
                 tables: groups
             };
@@ -302,13 +294,13 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
                 .filter((fn) => matches(words, fn.name, fn.description ?? null))
                 .sort((a, b) => a.name.localeCompare(b.name));
             const offset = offsetOf(args.offset);
-            const page = all.slice(offset, offset + FUNCTION_PAGE);
+            const found = pageOf(all, offset, FUNCTION_PAGE);
             return {
                 node: node.name,
-                total: all.length,
+                total: found.total,
                 offset,
-                next_offset: nextOffset(offset, page.length, all.length),
-                functions: page.map((fn) =>
+                next_offset: found.next_offset,
+                functions: found.items.map((fn) =>
                     withDescription({ signature: fnSignature(fn) }, fn.description ?? null, true)
                 )
             };
@@ -340,11 +332,8 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
             table_name: { type: "string", minLength: 1 },
             column: { type: "string", minLength: 1 }
         }),
+        permission: "statistics",
         async run(args, ctx) {
-            // The user can turn the permission off during a turn.
-            if (!ctx.permissions.statistics) {
-                throw new ToolError("Column statistics are off in the assistant settings.");
-            }
             const node = pickNode(host, args.node);
             const table = resolveTable(await cache.tables(node), String(args.table_name));
             const schema = await cache.schema(node, table);

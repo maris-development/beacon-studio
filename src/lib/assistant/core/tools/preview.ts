@@ -1,7 +1,8 @@
 import type { BuilderHost } from "../host-api";
 import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../tool-contract";
+import { NO_BLOCK_ERROR } from "../tool-errors";
 import { MODEL_ROW_LIMIT, modelRows, summariseColumns } from "../summarise";
-import { INCOMPLETE_ERROR, requireWorkbench, strictObject } from "./common";
+import { approvalBasis, requireWorkbench, strictObject } from "./tool-support";
 
 /** The tool that runs a user-approved preview of the active query. */
 export function previewTools(builder: BuilderHost): ToolEntry[] {
@@ -14,25 +15,9 @@ export function previewTools(builder: BuilderHost): ToolEntry[] {
             requireWorkbench(builder);
             const block = builder.block();
             if (!block) {
-                throw new ToolError("No query block is open.");
+                throw new ToolError(NO_BLOCK_ERROR);
             }
-            let statement = block.sql;
-            let json: string | null = null;
-            if (block.mode !== "sql") {
-                if (!block.compiled) {
-                    throw new ToolError(INCOMPLETE_ERROR);
-                }
-                statement = builder.querySql(block.compiled);
-                json = JSON.stringify(block.compiled, null, 2);
-            }
-            const reason = builder.runReason(block.id);
-            if (reason) {
-                throw new ToolError(reason);
-            }
-            let node = "";
-            if (block.node) {
-                node = block.node.name;
-            }
+            const { statement, json, node } = approvalBasis(builder, block);
             const request: ApprovalRequest = {
                 kind: "preview",
                 node,

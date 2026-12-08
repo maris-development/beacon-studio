@@ -15,7 +15,7 @@ import {
 import { answerLanguageOf, systemPrompt } from "../core/system-prompt";
 import type { ApprovalRequest } from "../core/tool-contract";
 import { runTool, toolDefinitions } from "../core/tool-runner";
-import { toolsForPage } from "../core/tools/builder";
+import { toolsForPage } from "../core/tools/index";
 import { activePageId, studioBuilder, studioHost } from "../host/studio-host";
 import type { AssistantMessageKey } from "../i18n";
 import { assistantConfig } from "./config";

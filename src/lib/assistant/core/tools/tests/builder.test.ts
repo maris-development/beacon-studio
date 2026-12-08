@@ -6,8 +6,9 @@ import type { PageId } from "@/app-pages";
 import type { BuilderBlock, BuilderHost, HostNode, StudioHost } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
 import { ToolError, type AssistantPermissions } from "../../tool-contract";
-import { builderTools, queryReadTools, toolsForPage } from "../builder";
-import { SQL_BLOCK_ERROR } from "../common";
+import { builderTools, queryReadTools } from "../builder";
+import { toolsForPage } from "../index";
+import { SQL_BLOCK_ERROR } from "../../tool-errors";
 import {
     COMPILED,
     NODE,
@@ -133,7 +134,7 @@ function makeBuilder(
 async function run(builder: BuilderHost, name: string, args: unknown = {}) {
     const tools = [
         ...queryReadTools(builder),
-        ...builderTools(host, builder, new MetadataCache(host), COUNT_ON)
+        ...builderTools(host, builder, new MetadataCache(host))
     ];
     return runTool(tools, name, args, { permissions: COUNT_ON });
 }
@@ -399,12 +400,7 @@ describe("builder tools", () => {
     });
 
     it("tells the model that Studio starts a new block", () => {
-        const tools = builderTools(
-            host,
-            makeBuilder(makeBlock()).builder,
-            new MetadataCache(host),
-            PERMISSIONS
-        );
+        const tools = builderTools(host, makeBuilder(makeBlock()).builder, new MetadataCache(host));
         const tool = tools.find((entry) => entry.name === "set_table");
         expect(tool?.description).toContain(
             "A SQL block or another node keeps its block: Studio starts a new block."
@@ -632,7 +628,7 @@ describe("builder tools", () => {
     it("refuses a count when the permission goes off", async () => {
         const { builder, counts } = makeBuilder(makeBlock({ compiled: COMPILED }));
         // The toolkit holds count_rows, but the run reads the permissions of now.
-        const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
+        const tools = builderTools(host, builder, new MetadataCache(host));
         const outcome = await runRaw(tools, "count_rows", {}, { permissions: PERMISSIONS });
         expect(outcome.ok).toBe(false);
         expect(JSON.parse(outcome.content).error).toBe(
@@ -730,12 +726,7 @@ describe("builder tools", () => {
 
     it("tells the model that filters on one column are AND-joined", () => {
         const cache = new MetadataCache(host);
-        const tools = builderTools(
-            host,
-            makeBuilder(makeBlock(), "workbench").builder,
-            cache,
-            PERMISSIONS
-        );
+        const tools = builderTools(host, makeBuilder(makeBlock(), "workbench").builder, cache);
         const tool = tools.find((entry) => entry.name === "set_column_filters");
         expect(tool?.description).toContain("Several filters on one column are AND-joined.");
         expect(tool?.description).toContain("Use one filter per column. Use between for a range.");

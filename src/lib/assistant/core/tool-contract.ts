@@ -32,6 +32,8 @@ export interface ToolEntry {
     name: string;
     description: string;
     parameters: JsonSchema;
+    // The tool exists only while this permission is on.
+    permission?: keyof AssistantPermissions;
     run(args: Record<string, unknown>, ctx: ToolContext): Promise<unknown>;
 }
 

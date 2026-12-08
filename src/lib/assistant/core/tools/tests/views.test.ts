@@ -3,7 +3,8 @@ import type { PageId } from "@/app-pages";
 import type { BuilderBlock, BuilderHost, StudioHost, ViewId } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
 import { DENIED_ERROR, type ApprovalRequest } from "../../tool-contract";
-import { INCOMPLETE_ERROR, toolsForPage } from "../builder";
+import { INCOMPLETE_ERROR } from "../../tool-errors";
+import { toolsForPage } from "../index";
 import { viewTools } from "../views";
 import {
     COMPILED,

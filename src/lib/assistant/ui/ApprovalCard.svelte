@@ -1,7 +1,7 @@
 <script lang="ts">
     import Button from "@/components/buttons/Button.svelte";
     import { assistantT, type AssistantMessageKey } from "../i18n";
-    import { approvalItems } from "./approval-items";
+    import { approvalDisclosures } from "./approval-items";
     import { assistantChat, type ToolRow } from "../state/chat.svelte";
     import { assistantConfig } from "../state/config";
     import { assistantWindow } from "../state/window";
@@ -19,7 +19,7 @@
     });
 
     const items = $derived(
-        approvalItems(approval.request.kind, $assistantConfig.permissions)
+        approvalDisclosures(approval.request.kind, $assistantConfig.permissions)
             .map((key) => $assistantT(key))
             .join(", ")
     );

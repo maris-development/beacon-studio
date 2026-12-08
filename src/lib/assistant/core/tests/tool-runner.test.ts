@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ToolError, type ToolContext, type ToolEntry } from "../tool-contract";
-import { runTool, toolDefinitions } from "../tool-runner";
+import { availableTools, runTool, toolDefinitions } from "../tool-runner";
 
 const ctx: ToolContext = {
     permissions: {
@@ -119,5 +119,21 @@ describe("tool runner", () => {
         expect(await seen.approve({ kind: "preview", node: "n", statements: [], json: null })).toBe(
             true
         );
+    });
+
+    it("leaves a tool out of the list without its permission", () => {
+        const guarded: ToolEntry = { ...echo, permission: "count" };
+        expect(availableTools([echo, guarded], ctx.permissions)).toEqual([echo]);
+        const on = { ...ctx.permissions, count: true };
+        expect(availableTools([echo, guarded], on)).toEqual([echo, guarded]);
+    });
+
+    it("refuses a call to a tool without its permission", async () => {
+        const guarded: ToolEntry = { ...echo, permission: "count" };
+        const outcome = await runTool([guarded], call("echo", '{"text":"hi"}'), ctx);
+        expect(outcome).toEqual({
+            ok: false,
+            content: '{"error":"Counting rows is off in the assistant settings."}'
+        });
     });
 });

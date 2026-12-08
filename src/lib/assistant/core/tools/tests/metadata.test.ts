@@ -4,7 +4,7 @@ import type { BuilderHost, DatasetRow, HostNode, PreviewRows, StudioHost } from 
 import { MetadataCache } from "../../metadata-cache";
 import { DENIED_ERROR, type ApprovalRequest, type AssistantPermissions } from "../../tool-contract";
 import { MODEL_TEXT_LIMIT } from "../../summarise";
-import { toolsForPage } from "../builder";
+import { toolsForPage } from "../index";
 import { columnValuesTools, metadataTools } from "../metadata";
 import { NODE, makeHost as sharedHost, permissions, run as runTool } from "./fixtures";
 

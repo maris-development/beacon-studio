@@ -2,9 +2,15 @@ import { isNumericDataType, isTemporalDataType } from "@/beacon-api/data-type";
 import type { BuilderBlock, BuilderHost, ChartColumns, ViewId } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
 import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../tool-contract";
-import { INCOMPLETE_ERROR, NO_NODE_ERROR, pageErrorView, strictObject } from "./common";
-
-const CHANGED_ERROR = "The active block changed. Call get_query again.";
+import {
+    CHANGED_ERROR,
+    INCOMPLETE_ERROR,
+    NO_BLOCK_ERROR,
+    NO_NODE_ERROR,
+    NO_PAGE_ERROR,
+    pageErrorView
+} from "../tool-errors";
+import { approvalBasis, matchName, strictObject } from "./tool-support";
 
 const AXIS_ERROR =
     "The X and Y columns must hold numbers or times. Use a text column only as the colour.";
@@ -17,15 +23,8 @@ const ZOOM_MAX = 22;
 
 // The name of a selected column, exact or with one match in another case.
 function selectedName(selected: string[], name: string): string {
-    let found = selected.find((item) => item === name);
-    if (!found) {
-        const lower = name.toLowerCase();
-        const matches = selected.filter((item) => item.toLowerCase() === lower);
-        if (matches.length === 1) {
-            found = matches[0];
-        }
-    }
-    if (!found) {
+    const found = matchName(selected, name);
+    if (found === null) {
         throw new ToolError(
             `The query does not select "${name}". Selected columns: ${selected.join(", ")}.`
         );
@@ -80,32 +79,16 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             const view = args.view as ViewId;
             const page = builder.page();
             if (!page) {
-                throw new ToolError("Open a Studio page first.");
+                throw new ToolError(NO_PAGE_ERROR);
             }
             if (page === view) {
                 return { view, opened: false, note: "The view is already open." };
             }
             const block = builder.block();
             if (!block) {
-                throw new ToolError("No query block is open.");
+                throw new ToolError(NO_BLOCK_ERROR);
             }
-            let statement = block.sql;
-            let json: string | null = null;
-            if (block.mode !== "sql") {
-                if (!block.compiled) {
-                    throw new ToolError(INCOMPLETE_ERROR);
-                }
-                statement = builder.querySql(block.compiled);
-                json = JSON.stringify(block.compiled, null, 2);
-            }
-            const reason = builder.runReason(block.id);
-            if (reason) {
-                throw new ToolError(reason);
-            }
-            let node = "";
-            if (block.node) {
-                node = block.node.name;
-            }
+            const { statement, json, node } = approvalBasis(builder, block);
             const request: ApprovalRequest = {
                 kind: "view",
                 view,
@@ -118,7 +101,7 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             }
             // The user can change the block while the card is open.
             const current = builder.block();
-            if (!current || current.id !== block.id || builder.runReason(block.id) !== reason) {
+            if (!current || current.id !== block.id || builder.runReason(block.id) !== null) {
                 throw new ToolError(CHANGED_ERROR);
             }
             await builder.openView(view);
@@ -145,7 +128,7 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             }
             const block = builder.block();
             if (!block) {
-                throw new ToolError("No query block is open.");
+                throw new ToolError(NO_BLOCK_ERROR);
             }
             let color: string | null = null;
             if (typeof args.color === "string" && args.color !== "") {
@@ -177,7 +160,7 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             }
             const block = builder.block();
             if (!block) {
-                throw new ToolError("No query block is open.");
+                throw new ToolError(NO_BLOCK_ERROR);
             }
             const [lon, lat] = args.center as number[];
             if (!inRange(lon, LON_MAX)) {

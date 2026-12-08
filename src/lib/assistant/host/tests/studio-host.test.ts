@@ -11,7 +11,7 @@ import { queryBlocks, setActiveBlockId } from "@/stores/query-blocks";
 import { snapshotNode } from "@/stores/stored-query";
 import { MetadataCache } from "../../core/metadata-cache";
 import { ToolError } from "../../core/tool-contract";
-import { SQL_BLOCK_ERROR } from "../../core/tools/common";
+import { SQL_BLOCK_ERROR } from "../../core/tool-errors";
 import { viewTools } from "../../core/tools/views";
 import { chartWithColumns } from "../view-state";
 import { activePageId, studioBuilder, studioHost } from "../studio-host";

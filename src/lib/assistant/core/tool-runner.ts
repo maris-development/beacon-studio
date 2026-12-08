@@ -1,8 +1,22 @@
 import type { ToolCall, ToolDefinition, ToolOutcome } from "./chat-protocol";
-import { ToolError, type ToolContext, type ToolEntry } from "./tool-contract";
+import {
+    ToolError,
+    type AssistantPermissions,
+    type ToolContext,
+    type ToolEntry
+} from "./tool-contract";
+import { permissionError } from "./tool-errors";
 import { validateArgs, type ValidateResult } from "./validate";
 
 const MAX_ERROR_LENGTH = 300;
+
+/** The tools whose permission is on. */
+export function availableTools(
+    entries: ToolEntry[],
+    permissions: AssistantPermissions
+): ToolEntry[] {
+    return entries.filter((entry) => !entry.permission || permissions[entry.permission]);
+}
 
 export function toolDefinitions(entries: ToolEntry[]): ToolDefinition[] {
     return entries.map((entry) => ({
@@ -40,6 +54,10 @@ export async function runTool(
     const entry = entries.find((item) => item.name === call.name);
     if (!entry) {
         return errorOutcome(`Unknown tool "${call.name}".`);
+    }
+    // The user can turn a permission off after the tool list is built.
+    if (entry.permission && !ctx.permissions[entry.permission]) {
+        return errorOutcome(permissionError(entry.permission));
     }
     const parsed = parseArguments(call.arguments);
     // The project has no strict mode, so "in" narrows the result, not "ok".

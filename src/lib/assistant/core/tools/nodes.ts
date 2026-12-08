@@ -1,7 +1,8 @@
 import type { HostNode, StudioHost } from "../host-api";
 import { ToolError, type ToolEntry } from "../tool-contract";
+import { NO_NODE_ERROR } from "../tool-errors";
 import type { JsonSchema } from "../validate";
-import { NO_NODE_ERROR, strictObject } from "./common";
+import { strictObject } from "./tool-support";
 
 export const NODE_PARAM: JsonSchema = {
     type: ["string", "null"],

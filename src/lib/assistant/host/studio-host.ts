@@ -27,15 +27,16 @@ import type {
 } from "../core/host-api";
 import { ToolError } from "../core/tool-contract";
 import { PREVIEW_LIMIT } from "../core/summarise";
-import { INCOMPLETE_ERROR } from "../core/tools/builder";
 import {
+    guardReasonText,
+    INCOMPLETE_ERROR,
     NO_NODE_ERROR,
     NO_TABLE_ERROR,
+    NODE_GONE_ERROR,
     PAGE_ERROR,
     pageErrorView,
     SQL_BLOCK_ERROR
-} from "../core/tools/common";
-import { guardReasonText } from "../core/tools/sql";
+} from "../core/tool-errors";
 import { chartWithColumns, mapWithCamera } from "./view-state";
 
 function toHostNode(node: BeaconNode | null): HostNode | null {
@@ -49,7 +50,7 @@ function toHostNode(node: BeaconNode | null): HostNode | null {
 function clientFor(node: HostNode) {
     const stored = findByUrl(node.url);
     if (!stored) {
-        throw new Error("The node is no longer in Studio.");
+        throw new Error(NODE_GONE_ERROR);
     }
     return makeBeaconClient(stored);
 }
@@ -124,7 +125,7 @@ async function runTimed<T>(
     }
     const stored = findByUrl(node.url);
     if (!stored) {
-        throw new ToolError("The node is no longer in Studio.");
+        throw new ToolError(NODE_GONE_ERROR);
     }
     const limit = timedSignal(stop, TIMEOUT_MS);
     try {
@@ -337,7 +338,7 @@ export const studioBuilder: BuilderHost = {
         if (node) {
             asked = findByUrl(node.url);
             if (!asked) {
-                throw new ToolError("The node is no longer in Studio.");
+                throw new ToolError(NODE_GONE_ERROR);
             }
         }
         const previous = workspace.activeNode;
