@@ -15,7 +15,8 @@ import {
     makeBuilder as sharedBuilder,
     makeHost,
     permissions,
-    run as runTool
+    run as runTool,
+    runRaw
 } from "./fixtures";
 
 const COLUMNS = [
@@ -638,9 +639,11 @@ describe("builder tools", () => {
         const { builder, counts } = makeBuilder(makeBlock({ compiled: COMPILED }));
         // The toolkit holds count_rows, but the run reads the permissions of now.
         const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
-        const outcome = await runTool(tools, "count_rows", {}, { permissions: PERMISSIONS });
+        const outcome = await runRaw(tools, "count_rows", {}, { permissions: PERMISSIONS });
         expect(outcome.ok).toBe(false);
-        expect(outcome.body.error).toBe("Counting rows is off in the assistant settings.");
+        expect(JSON.parse(outcome.content).error).toBe(
+            "Counting rows is off in the assistant settings."
+        );
         expect(counts).toEqual([]);
     });
 

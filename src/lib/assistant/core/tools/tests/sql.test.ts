@@ -5,7 +5,8 @@ import {
     makeBlock as sharedBlock,
     makeBuilder as sharedBuilder,
     permissions,
-    run as runTool
+    run as runTool,
+    runRaw
 } from "./fixtures";
 
 const SQL_ON = permissions({ sql: true });
@@ -160,7 +161,7 @@ describe("set_sql", () => {
 
     it("refuses a write when the permission goes off", async () => {
         const { builder, writes, adds } = makeBuilder(makeBlock());
-        const outcome = await runTool(
+        const outcome = await runRaw(
             sqlTools(builder, SQL_ON),
             "set_sql",
             { sql: "SELECT 2" },
@@ -169,9 +170,7 @@ describe("set_sql", () => {
             }
         );
         expect(outcome.ok).toBe(false);
-        expect(JSON.stringify(outcome.body)).toContain(
-            "Writing SQL is off in the assistant settings."
-        );
+        expect(outcome.content).toContain("Writing SQL is off in the assistant settings.");
         expect(writes).toEqual([]);
         expect(adds).toEqual([]);
     });

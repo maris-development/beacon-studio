@@ -75,8 +75,8 @@ export function makeHost(overrides: Partial<StudioHost> = {}): StudioHost {
     };
 }
 
-/** Runs one tool call. The context denies every approval unless the test passes its own. */
-export async function run(
+/** Runs one tool call and gives the raw outcome. The context denies every approval unless the test passes its own. */
+export function runRaw(
     entries: ToolEntry[],
     name: string,
     args: unknown = {},
@@ -88,10 +88,16 @@ export async function run(
         approve: async () => false,
         ...ctx
     };
-    const outcome = await runToolCall(
-        entries,
-        { id: "c", name, arguments: JSON.stringify(args) },
-        full
-    );
+    return runToolCall(entries, { id: "c", name, arguments: JSON.stringify(args) }, full);
+}
+
+/** Runs one tool call and parses the content. */
+export async function run(
+    entries: ToolEntry[],
+    name: string,
+    args: unknown = {},
+    ctx: Partial<ToolContext> = {}
+) {
+    const outcome = await runRaw(entries, name, args, ctx);
     return { ok: outcome.ok, body: JSON.parse(outcome.content) };
 }
