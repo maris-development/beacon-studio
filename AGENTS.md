@@ -249,8 +249,7 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
   - `core/`: plain TypeScript. It imports no `host`, `ui`, `state`, service or store. Tests pass a fake `StudioHost` or `BuilderHost`.
   - `host/`: the only folder that calls Studio services, stores and `QueryWorkspace`.
   - `state/` and `ui/`: read Studio stores, `stores/toasts` included. They import no service. They write Studio state only through `host/`. ESLint cannot tell a read from a write, so code review checks the writes.
-  - Telemetry: `core/` and `ui/` never import `@/telemetry`. Only `state/chat.svelte.ts` may, for key actions of the chat: a message sent, a tool call approved or denied, a reply finished, stopped or failed.
-  - A chat event holds only names and numbers. It holds no prompt, answer, row, token or base URL. Put a new event name on the server list first (see "Telemetry"). The assistant sends no event yet.
+  - The assistant sends no telemetry. `core/`, `state/` and `ui/` never import `@/telemetry`.
 - Contracts live in named files.
   - `core/tool-contract.ts` holds the tools.
   - `core/chat-protocol.ts` holds the provider.
