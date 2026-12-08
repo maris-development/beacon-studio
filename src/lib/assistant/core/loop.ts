@@ -1,4 +1,10 @@
-import type { ChatMessage, ChatResult, ToolCall, ToolDefinition, ToolOutcome } from "./types";
+import type {
+    ChatMessage,
+    ChatResult,
+    ToolCall,
+    ToolDefinition,
+    ToolOutcome
+} from "./chat-protocol";
 
 export type LoopEvent =
     | { type: "text"; delta: string }

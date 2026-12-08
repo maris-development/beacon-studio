@@ -1,6 +1,5 @@
-import type { ApprovalRequest } from "../core/registry";
+import type { ApprovalRequest, AssistantPermissions } from "../core/tool-contract";
 import type { AssistantMessageKey } from "../i18n";
-import type { AssistantPermissions } from "../core/types";
 
 /** The message keys of what the provider gets after an approval. */
 export function approvalItems(

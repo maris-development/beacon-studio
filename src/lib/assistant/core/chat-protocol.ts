@@ -1,3 +1,5 @@
+import type { JsonSchema } from "./validate";
+
 export type ChatRole = "system" | "user" | "assistant" | "tool";
 
 export interface ToolCall {
@@ -16,16 +18,7 @@ export interface ChatMessage {
 export interface ToolDefinition {
     name: string;
     description: string;
-    parameters: Record<string, unknown>;
-}
-
-export interface AssistantPermissions {
-    descriptions: boolean;
-    statistics: boolean;
-    rows: boolean;
-    sql: boolean;
-    ownLanguage: boolean;
-    count: boolean;
+    parameters: JsonSchema;
 }
 
 export interface ToolOutcome {

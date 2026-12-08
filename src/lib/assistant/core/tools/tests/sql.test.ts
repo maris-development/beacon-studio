@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BuilderBlock, BuilderHost, PageId } from "../../host-api";
+import type { PageId } from "@/app-pages";
+import type { BuilderBlock, BuilderHost } from "../../host-api";
 import { guardReasonText, sqlReadTools, sqlTools } from "../sql";
 import {
     makeBlock as sharedBlock,

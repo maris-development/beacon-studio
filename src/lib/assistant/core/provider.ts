@@ -7,7 +7,7 @@ import {
     type ChatResult,
     type ProviderConfig,
     type ToolCall
-} from "./types";
+} from "./chat-protocol";
 
 export interface Provider {
     chat(req: ChatRequest): Promise<ChatResult>;

@@ -1,39 +1,6 @@
-import type { ViewId } from "./host-api";
-import type { AssistantPermissions, ToolCall, ToolDefinition, ToolOutcome } from "./types";
-import { validateArgs, type JsonSchema, type ValidateResult } from "./validate";
-
-export const DENIED_ERROR = "The user did not approve.";
-
-export interface ApprovalRequest {
-    kind: "preview" | "columnValues" | "view";
-    // Set for kind "view".
-    view?: ViewId;
-    node: string;
-    // The SQL text, one entry for each request that will run.
-    statements: string[];
-    json: string | null;
-}
-
-export interface ToolContext {
-    permissions: AssistantPermissions;
-    signal: AbortSignal;
-    approve(request: ApprovalRequest): Promise<boolean>;
-}
-
-export interface ToolEntry {
-    name: string;
-    description: string;
-    parameters: JsonSchema;
-    run(args: Record<string, unknown>, ctx: ToolContext): Promise<unknown>;
-}
-
-/** Error with a message for the model. */
-export class ToolError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = "ToolError";
-    }
-}
+import type { ToolCall, ToolDefinition, ToolOutcome } from "./chat-protocol";
+import { ToolError, type ToolContext, type ToolEntry } from "./tool-contract";
+import { validateArgs, type ValidateResult } from "./validate";
 
 const MAX_ERROR_LENGTH = 300;
 
@@ -49,7 +16,7 @@ function errorOutcome(error: string): ToolOutcome {
     return { ok: false, content: JSON.stringify({ error: error.slice(0, MAX_ERROR_LENGTH) }) };
 }
 
-function parseArguments(text: string): ValidateResult {
+export function parseArguments(text: string): ValidateResult {
     if (text.trim() === "") {
         return { ok: true, value: {} };
     }
@@ -65,7 +32,7 @@ function parseArguments(text: string): ValidateResult {
 }
 
 /** Run one tool call. Every failure becomes an error outcome for the model. */
-export async function runToolCall(
+export async function runTool(
     entries: ToolEntry[],
     call: ToolCall,
     ctx: ToolContext

@@ -10,7 +10,7 @@ import { setActivePage, type ActivePage } from "@/stores/active-page.svelte";
 import { queryBlocks, setActiveBlockId } from "@/stores/query-blocks";
 import { snapshotNode } from "@/stores/stored-query";
 import { MetadataCache } from "../../core/metadata-cache";
-import { ToolError } from "../../core/registry";
+import { ToolError } from "../../core/tool-contract";
 import { SQL_BLOCK_ERROR } from "../../core/tools/common";
 import { viewTools } from "../../core/tools/views";
 import { chartWithColumns } from "../view-state";

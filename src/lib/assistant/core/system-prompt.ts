@@ -1,4 +1,5 @@
-import type { HostNode, PageId } from "./host-api";
+import type { PageId } from "@/app-pages";
+import type { HostNode } from "./host-api";
 
 export function systemPrompt(options: {
     appName: string;

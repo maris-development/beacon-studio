@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { CoordinatePair } from "@/geo/spatial-selection";
 import { makeRingSelection } from "@/geo/spatial-selection";
 import type { QueryDraft } from "@/query/draft";
-import type { BuilderBlock, BuilderHost, HostNode, PageId, StudioHost } from "../../host-api";
+import type { PageId } from "@/app-pages";
+import type { BuilderBlock, BuilderHost, HostNode, StudioHost } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { ToolError } from "../../registry";
-import type { AssistantPermissions } from "../../types";
+import { ToolError, type AssistantPermissions } from "../../tool-contract";
 import { builderTools, queryReadTools, toolsForPage } from "../builder";
 import { SQL_BLOCK_ERROR } from "../common";
 import {

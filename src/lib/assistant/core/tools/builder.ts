@@ -14,9 +14,8 @@ import {
 } from "../draft-edits";
 import type { BuilderBlock, BuilderHost, HostNode, StudioHost } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
-import { ToolError, type ToolEntry } from "../registry";
 import type { ColumnInfo } from "../table-schema";
-import type { AssistantPermissions } from "../types";
+import { ToolError, type AssistantPermissions, type ToolEntry } from "../tool-contract";
 import {
     INCOMPLETE_ERROR,
     NO_NODE_ERROR,

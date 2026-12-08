@@ -7,7 +7,7 @@ import {
     type LoopDeps,
     type LoopEvent
 } from "../loop";
-import type { ChatMessage, ChatResult, ToolCall, ToolOutcome } from "../types";
+import type { ChatMessage, ChatResult, ToolCall, ToolOutcome } from "../chat-protocol";
 
 const NOT_RUN = '{"error":"Not run: the step limit is reached."}';
 

@@ -1,7 +1,7 @@
 import { persisted } from "svelte-local-storage-store";
 import { derived, get, type Readable } from "svelte/store";
 import { isRecord } from "../core/json";
-import type { AssistantPermissions } from "../core/types";
+import type { AssistantPermissions } from "../core/tool-contract";
 
 export type PresetId = "ollama" | "lmstudio" | "openrouter" | "custom";
 

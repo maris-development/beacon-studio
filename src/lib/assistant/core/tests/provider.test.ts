@@ -3,7 +3,7 @@ import openaiText from "./fixtures/openai-text.txt?raw";
 import openaiTools from "./fixtures/openai-tools.txt?raw";
 import { describe, expect, it } from "vitest";
 import { chatUrl, createProvider, mergeToolCallDeltas, modelsUrl, redact } from "../provider";
-import { ProviderError, type ProviderConfig, type ToolCall } from "../types";
+import { ProviderError, type ProviderConfig, type ToolCall } from "../chat-protocol";
 
 function sseResponse(text: string): Response {
     const bytes = new TextEncoder().encode(text);

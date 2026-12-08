@@ -5,16 +5,17 @@ import { getSettings } from "@/stores/settings";
 import { LOOP_LIMITS, runLoop, type LoopEnd, type LoopEvent } from "../core/loop";
 import { MetadataCache } from "../core/metadata-cache";
 import { createProvider, type Provider } from "../core/provider";
-import { runToolCall, toolDefinitions, type ApprovalRequest } from "../core/registry";
-import { answerLanguageOf, systemPrompt } from "../core/system-prompt";
-import { toolsForPage } from "../core/tools/builder";
 import {
     ProviderError,
     type ChatMessage,
     type ToolCall,
     type ToolDefinition,
     type ToolOutcome
-} from "../core/types";
+} from "../core/chat-protocol";
+import { answerLanguageOf, systemPrompt } from "../core/system-prompt";
+import type { ApprovalRequest } from "../core/tool-contract";
+import { runTool, toolDefinitions } from "../core/tool-runner";
+import { toolsForPage } from "../core/tools/builder";
 import { activePageId, studioBuilder, studioHost } from "../host/studio-host";
 import type { AssistantMessageKey } from "../i18n";
 import { assistantConfig } from "./config";
@@ -442,7 +443,7 @@ function makeToolkit(): Toolkit {
     return {
         definitions: toolDefinitions(entries),
         run: (call, signal, approve) =>
-            runToolCall(entries, call, {
+            runTool(entries, call, {
                 permissions: get(assistantConfig).permissions,
                 signal,
                 approve

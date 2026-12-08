@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { BuilderBlock, BuilderHost, PageId, StudioHost, ViewId } from "../../host-api";
+import type { PageId } from "@/app-pages";
+import type { BuilderBlock, BuilderHost, StudioHost, ViewId } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
-import { DENIED_ERROR, type ApprovalRequest } from "../../registry";
+import { DENIED_ERROR, type ApprovalRequest } from "../../tool-contract";
 import { INCOMPLETE_ERROR, toolsForPage } from "../builder";
 import { viewTools } from "../views";
 import {

@@ -1,7 +1,7 @@
 import { isNumericDataType, isTemporalDataType } from "@/beacon-api/data-type";
-import type { BuilderBlock, BuilderHost, ViewId } from "../host-api";
+import type { BuilderBlock, BuilderHost, ChartColumns, ViewId } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
-import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../registry";
+import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../tool-contract";
 import { INCOMPLETE_ERROR, NO_NODE_ERROR, pageErrorView, strictObject } from "./common";
 
 const CHANGED_ERROR = "The active block changed. Call get_query again.";
@@ -31,12 +31,6 @@ function selectedName(selected: string[], name: string): string {
         );
     }
     return found;
-}
-
-interface ChartColumns {
-    x: string;
-    y: string;
-    color: string | null;
 }
 
 async function checkedColumns(

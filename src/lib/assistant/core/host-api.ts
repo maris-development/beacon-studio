@@ -1,4 +1,6 @@
+import type { PageId } from "@/app-pages";
 import type { CompiledQuery } from "@/beacon-api/types";
+import type { MapCameraState } from "@/geo/map-camera";
 import type { CoordinatePair } from "@/geo/spatial-selection";
 import type { QueryDraft } from "@/query/draft";
 
@@ -30,10 +32,16 @@ export interface StudioHost {
     runSql(node: HostNode, sql: string, signal: AbortSignal): Promise<PreviewRows>;
 }
 
-export type PageId = "workbench" | "map" | "table" | "chart";
-
 /** A result view of a query. Each is also a page id. */
-export type ViewId = "map" | "table" | "chart";
+export type ViewId = Exclude<PageId, "workbench">;
+
+export interface ChartColumns {
+    x: string;
+    y: string;
+    color: string | null;
+}
+
+export type MapCamera = Pick<MapCameraState, "center" | "zoom">;
 
 export interface BuilderBlock {
     id: string;
@@ -74,9 +82,9 @@ export interface BuilderHost {
     /** Navigates to the view of the active block. */
     openView(view: ViewId): Promise<void>;
     /** Sets the plot columns on the chart page. Throws `ToolError` on another page or block. */
-    setChart(blockId: string, columns: { x: string; y: string; color: string | null }): void;
+    setChart(blockId: string, columns: ChartColumns): void;
     /** Moves the map camera on the map page. Throws `ToolError` on another page or block. */
-    setMapCamera(blockId: string, camera: { center: [number, number]; zoom: number }): void;
+    setMapCamera(blockId: string, camera: MapCamera): void;
 }
 
 /** How the host reads a column: Arrow gives a date and a timestamp as epoch milliseconds. */

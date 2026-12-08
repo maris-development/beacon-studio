@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HostNode } from "../../host-api";
-import { ToolError } from "../../registry";
+import { ToolError } from "../../tool-contract";
 import { nodeTools, pickNode } from "../nodes";
 import { DEV, NODE as IHM, makeHost as sharedHost, run } from "./fixtures";
 

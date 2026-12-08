@@ -1,5 +1,5 @@
 import type { BuilderHost } from "../host-api";
-import { ToolError } from "../registry";
+import { ToolError } from "../tool-contract";
 import type { ColumnInfo } from "../table-schema";
 import type { JsonSchema } from "../validate";
 

@@ -1,5 +1,5 @@
 import type { Provider } from "./provider";
-import { ProviderError, type ToolDefinition } from "./types";
+import { ProviderError, type ToolDefinition } from "./chat-protocol";
 
 export type ConnectionProblem = "network" | "unauthorized" | "notFound" | "server" | "noToolCall";
 

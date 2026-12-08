@@ -1,4 +1,4 @@
-export type PageId = "workbench" | "map" | "table" | "chart";
+import type { PageId } from "@/app-pages";
 
 export interface ActivePage {
     page: PageId;

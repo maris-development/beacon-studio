@@ -1,6 +1,6 @@
 import type { BuilderBlock, BuilderHost, HostNode, StudioHost } from "../../host-api";
-import { runToolCall, type ToolContext, type ToolEntry } from "../../registry";
-import type { AssistantPermissions } from "../../types";
+import type { AssistantPermissions, ToolContext, ToolEntry } from "../../tool-contract";
+import { runTool } from "../../tool-runner";
 
 export const NODE: HostNode = { name: "IHM", url: "https://ihm.test" };
 export const DEV: HostNode = { name: "DEV", url: "https://dev.test" };
@@ -88,7 +88,7 @@ export function runRaw(
         approve: async () => false,
         ...ctx
     };
-    return runToolCall(entries, { id: "c", name, arguments: JSON.stringify(args) }, full);
+    return runTool(entries, { id: "c", name, arguments: JSON.stringify(args) }, full);
 }
 
 /** Runs one tool call and parses the content. */

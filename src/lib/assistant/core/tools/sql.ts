@@ -1,8 +1,7 @@
 import type { Message } from "@/i18n";
 import { hasRowFilter, readOnlyReason } from "@/sql/guard";
 import type { BuilderBlock, BuilderHost } from "../host-api";
-import { ToolError, type ToolEntry } from "../registry";
-import type { AssistantPermissions } from "../types";
+import { ToolError, type AssistantPermissions, type ToolEntry } from "../tool-contract";
 import { requirePage, requireWorkbench, strictObject } from "./common";
 
 const MAX_SQL_LENGTH = 20000;

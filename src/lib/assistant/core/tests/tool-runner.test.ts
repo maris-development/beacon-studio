@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-    runToolCall,
-    toolDefinitions,
-    ToolError,
-    type ToolContext,
-    type ToolEntry
-} from "../registry";
+import { ToolError, type ToolContext, type ToolEntry } from "../tool-contract";
+import { runTool, toolDefinitions } from "../tool-runner";
 
 const ctx: ToolContext = {
     permissions: {
@@ -40,7 +35,7 @@ function call(name: string, args: string) {
     return { id: "c1", name, arguments: args };
 }
 
-describe("tool registry", () => {
+describe("tool runner", () => {
     it("gives one definition per entry", () => {
         expect(toolDefinitions([echo])).toEqual([
             { name: "echo", description: "Echo the text.", parameters: echo.parameters }
@@ -48,34 +43,34 @@ describe("tool registry", () => {
     });
 
     it("runs a valid call and returns JSON", async () => {
-        expect(await runToolCall([echo], call("echo", '{"text":"hi"}'), ctx)).toEqual({
+        expect(await runTool([echo], call("echo", '{"text":"hi"}'), ctx)).toEqual({
             ok: true,
             content: '{"said":"hi"}'
         });
     });
 
     it("gives an error for an unknown tool", async () => {
-        expect(await runToolCall([echo], call("nope", "{}"), ctx)).toEqual({
+        expect(await runTool([echo], call("nope", "{}"), ctx)).toEqual({
             ok: false,
             content: '{"error":"Unknown tool \\"nope\\"."}'
         });
     });
 
     it("gives the parse message for invalid JSON", async () => {
-        const outcome = await runToolCall([echo], call("echo", "{text:"), ctx);
+        const outcome = await runTool([echo], call("echo", "{text:"), ctx);
         expect(outcome.ok).toBe(false);
         expect(JSON.parse(outcome.content).error).toMatch(/^The arguments are not valid JSON: /);
     });
 
     it("reads empty arguments as an empty object", async () => {
-        expect(await runToolCall([echo], call("echo", ""), ctx)).toEqual({
+        expect(await runTool([echo], call("echo", ""), ctx)).toEqual({
             ok: true,
             content: '{"said":null}'
         });
     });
 
     it("gives the validator error", async () => {
-        expect(await runToolCall([echo], call("echo", '{"text":3}'), ctx)).toEqual({
+        expect(await runTool([echo], call("echo", '{"text":3}'), ctx)).toEqual({
             ok: false,
             content: '{"error":"text: must be a string or null"}'
         });
@@ -85,7 +80,7 @@ describe("tool registry", () => {
         const failing = entry(async () => {
             throw new ToolError("No node.");
         });
-        expect(await runToolCall([failing], call("echo", "{}"), ctx)).toEqual({
+        expect(await runTool([failing], call("echo", "{}"), ctx)).toEqual({
             ok: false,
             content: '{"error":"No node."}'
         });
@@ -95,7 +90,7 @@ describe("tool registry", () => {
         const failing = entry(async () => {
             throw new Error("x".repeat(500));
         });
-        const outcome = await runToolCall([failing], call("echo", "{}"), ctx);
+        const outcome = await runTool([failing], call("echo", "{}"), ctx);
         const error: string = JSON.parse(outcome.content).error;
         expect(outcome.ok).toBe(false);
         expect(error.startsWith("The tool failed. xxx")).toBe(true);
@@ -108,7 +103,7 @@ describe("tool registry", () => {
             seen = context;
             return {};
         });
-        await runToolCall([spy], call("echo", "{}"), ctx);
+        await runTool([spy], call("echo", "{}"), ctx);
         expect(seen).toBe(ctx);
     });
 
@@ -119,7 +114,7 @@ describe("tool registry", () => {
             seen = context;
             return {};
         });
-        await runToolCall([spy], call("echo", "{}"), { ...ctx, approve });
+        await runTool([spy], call("echo", "{}"), { ...ctx, approve });
         expect(seen.approve).toBe(approve);
         expect(await seen.approve({ kind: "preview", node: "n", statements: [], json: null })).toBe(
             true

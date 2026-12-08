@@ -10,17 +10,7 @@ import {
     type PlotAxisConfig
 } from "@/plots/plot-config";
 import type { MapViewState } from "@/stores/stored-query";
-
-export interface ChartColumns {
-    x: string;
-    y: string;
-    color: string | null;
-}
-
-export interface MapCamera {
-    center: [number, number];
-    zoom: number;
-}
+import type { ChartColumns, MapCamera } from "../core/host-api";
 
 // A new column resets the axis, so an old range and label never stay on it.
 function axisFor(current: PlotAxisConfig | null, column: string): PlotAxisConfig {

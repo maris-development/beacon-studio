@@ -1,5 +1,6 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import type { PageId } from "@/app-pages";
 import { makeBeaconClient } from "@/beacon-api/client";
 import { SQLQueryBuilder } from "@/beacon-api/query";
 import type { BeaconNode, CompiledQuery } from "@/beacon-api/types";
@@ -20,12 +21,11 @@ import type {
     BuilderHost,
     ColumnKind,
     HostNode,
-    PageId,
     PreviewRows,
     StudioHost,
     ViewId
 } from "../core/host-api";
-import { ToolError } from "../core/registry";
+import { ToolError } from "../core/tool-contract";
 import { PREVIEW_LIMIT } from "../core/summarise";
 import { INCOMPLETE_ERROR } from "../core/tools/builder";
 import {

@@ -1,5 +1,5 @@
 import type { BuilderHost } from "../host-api";
-import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../registry";
+import { DENIED_ERROR, ToolError, type ApprovalRequest, type ToolEntry } from "../tool-contract";
 import { MODEL_ROW_LIMIT, modelRows, summariseColumns } from "../summarise";
 import { INCOMPLETE_ERROR, requireWorkbench, strictObject } from "./common";
 

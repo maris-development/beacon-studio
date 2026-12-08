@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROBE_TOOL, testConnection } from "../connection-test";
 import type { Provider } from "../provider";
-import { ProviderError, type ChatResult } from "../types";
+import { ProviderError, type ChatResult } from "../chat-protocol";
 
 const MODEL = "llama3";
 

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { AssistantChat, type Toolkit } from "../chat.svelte";
-import { DENIED_ERROR, type ApprovalRequest } from "../../core/registry";
 import {
     ProviderError,
     type ChatRequest,
@@ -8,7 +7,8 @@ import {
     type ToolCall,
     type ToolDefinition,
     type ToolOutcome
-} from "../../core/types";
+} from "../../core/chat-protocol";
+import { DENIED_ERROR, type ApprovalRequest } from "../../core/tool-contract";
 import type { Provider } from "../../core/provider";
 
 type Handler = (req: ChatRequest) => Promise<ChatResult>;

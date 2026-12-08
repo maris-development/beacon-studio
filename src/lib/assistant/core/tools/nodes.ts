@@ -1,5 +1,5 @@
 import type { HostNode, StudioHost } from "../host-api";
-import { ToolError, type ToolEntry } from "../registry";
+import { ToolError, type ToolEntry } from "../tool-contract";
 import type { JsonSchema } from "../validate";
 import { NO_NODE_ERROR, strictObject } from "./common";
 
