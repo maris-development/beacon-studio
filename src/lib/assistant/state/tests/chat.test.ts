@@ -14,7 +14,7 @@ import type { Provider } from "../../core/provider";
 type Handler = (req: ChatRequest) => Promise<ChatResult>;
 
 function done(text: string): ChatResult {
-    return { message: { role: "assistant", content: text }, finish: "stop", usage: null };
+    return { message: { role: "assistant", content: text } };
 }
 
 function fakeProvider(handler: Handler, requests: ChatRequest[] = []): Provider {
@@ -39,11 +39,7 @@ function makeChat(provider: Provider | null, toolkit: Toolkit | null = null) {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function toolReply(...calls: ToolCall[]): ChatResult {
-    return {
-        message: { role: "assistant", content: "", toolCalls: calls },
-        finish: "tool_calls",
-        usage: null
-    };
+    return { message: { role: "assistant", content: "", toolCalls: calls } };
 }
 
 const DEFINITION: ToolDefinition = { name: "list_tables", description: "List.", parameters: {} };

@@ -84,11 +84,10 @@ export async function runLoop(
             ...item,
             id: deps.callId()
         }));
-        const assistant: ChatMessage = { role: "assistant", content: result.message.content };
         if (calls.length > 0) {
-            assistant.toolCalls = calls;
+            result.message.toolCalls = calls;
         }
-        added.push(assistant);
+        added.push(result.message);
 
         if (calls.length === 0) {
             if (looksLikeToolCallText(result.message.content, toolNames)) {

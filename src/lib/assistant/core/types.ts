@@ -47,12 +47,8 @@ export interface ChatRequest {
     onText?: (delta: string) => void;
 }
 
-export type FinishReason = "stop" | "tool_calls" | "length" | "other";
-
 export interface ChatResult {
     message: ChatMessage;
-    finish: FinishReason;
-    usage: { prompt: number; completion: number } | null;
 }
 
 export type ProviderErrorKind = "network" | "http" | "parse" | "aborted";

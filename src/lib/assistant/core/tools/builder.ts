@@ -174,7 +174,6 @@ export function queryReadTools(builder: BuilderHost): ToolEntry[] {
         description:
             "Read the query of the active block in the Data Explorer: node, table, columns, filters and area.",
         parameters: strictObject({}),
-        readOnly: true,
         async run() {
             requirePage(builder);
             const block = builder.block();
@@ -189,7 +188,6 @@ export function queryReadTools(builder: BuilderHost): ToolEntry[] {
         name: "get_query_sql",
         description: "Read the SQL of the active builder query, as the Code view shows it.",
         parameters: strictObject({}),
-        readOnly: true,
         async run() {
             requirePage(builder);
             const block = builder.block();
@@ -227,7 +225,6 @@ export function builderTools(
         description:
             "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before the user clicks Run.",
         parameters: strictObject({}),
-        readOnly: true,
         async run(_args, ctx) {
             // The user can turn the permission off during a turn.
             if (!ctx.permissions.count) {
@@ -256,7 +253,6 @@ export function builderTools(
             table_name: { type: "string", minLength: 1 },
             node: NODE_PARAM
         }),
-        readOnly: false,
         async run(args) {
             requireWorkbench(builder);
             let node: HostNode | null = null;
@@ -280,7 +276,6 @@ export function builderTools(
         parameters: strictObject({
             columns: { type: "array", items: { type: "string" }, maxItems: MAX_COLUMNS }
         }),
-        readOnly: false,
         async run(args) {
             const target = await tableTarget(builder);
             const names = (args.columns as unknown[]).map(String);
@@ -319,7 +314,6 @@ export function builderTools(
                 maxItems: MAX_FILTERS
             }
         }),
-        readOnly: false,
         async run(args) {
             const target = await tableTarget(builder);
             const columns = await columnsOf(cache, target);
@@ -341,7 +335,6 @@ export function builderTools(
             start: NULLABLE_STRING,
             end: NULLABLE_STRING
         }),
-        readOnly: false,
         async run(args) {
             const target = await tableTarget(builder);
             const columns = await columnsOf(cache, target);
@@ -364,7 +357,6 @@ export function builderTools(
             east: { type: "number" },
             north: { type: "number" }
         }),
-        readOnly: false,
         async run(args) {
             const target = await tableTarget(builder);
             const names = target.draft.selectedFields.map((field) => field.name);

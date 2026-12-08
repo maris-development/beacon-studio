@@ -14,10 +14,10 @@ const NOT_RUN = '{"error":"Not run: the step limit is reached."}';
 function reply(text: string, calls: ToolCall[] = []): ChatResult {
     const message: ChatMessage = { role: "assistant", content: text };
     if (calls.length === 0) {
-        return { message, finish: "stop", usage: null };
+        return { message };
     }
     message.toolCalls = calls;
-    return { message, finish: "tool_calls", usage: null };
+    return { message };
 }
 
 function call(id: string, name = "list_tables"): ToolCall {

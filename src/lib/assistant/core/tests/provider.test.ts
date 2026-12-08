@@ -133,8 +133,6 @@ describe("createProvider chat", () => {
             signal: new AbortController().signal
         });
         expect(result.message).toEqual({ role: "assistant", content: "Hello" });
-        expect(result.finish).toBe("stop");
-        expect(result.usage).toEqual({ prompt: 4, completion: 2 });
     });
 
     it("streams text deltas to onText and returns the full text", async () => {
@@ -148,8 +146,6 @@ describe("createProvider chat", () => {
         expect(JSON.parse(String(calls[0].init.body)).stream).toBe(true);
         expect(deltas.join("")).toBe("Hello world");
         expect(result.message.content).toBe("Hello world");
-        expect(result.finish).toBe("stop");
-        expect(result.usage).toEqual({ prompt: 5, completion: 3 });
     });
 
     it("returns tool calls from an OpenAI stream", async () => {
@@ -158,7 +154,6 @@ describe("createProvider chat", () => {
             messages: userMessages,
             signal: new AbortController().signal
         });
-        expect(result.finish).toBe("tool_calls");
         expect(result.message.toolCalls).toEqual([
             { id: "call_1", name: "run_query", arguments: '{"sql":"select 1"}' },
             { id: "call_2", name: "peek", arguments: "{}" }
@@ -213,7 +208,7 @@ describe("createProvider chat", () => {
         ]);
     });
 
-    it("keeps length as the finish when tool calls exist", async () => {
+    it("returns the tool calls when the finish is length", async () => {
         const { fn } = fakeFetch(() =>
             jsonResponse({
                 choices: [
@@ -232,7 +227,6 @@ describe("createProvider chat", () => {
             messages: userMessages,
             signal: new AbortController().signal
         });
-        expect(result.finish).toBe("length");
         expect(result.message.toolCalls).toHaveLength(1);
     });
 

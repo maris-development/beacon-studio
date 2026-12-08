@@ -30,7 +30,6 @@ function entry(run: ToolEntry["run"]): ToolEntry {
             required: ["text"],
             additionalProperties: false
         },
-        readOnly: true,
         run
     };
 }

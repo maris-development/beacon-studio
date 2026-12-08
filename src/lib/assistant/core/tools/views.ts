@@ -82,7 +82,6 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
         description:
             "Open the map, table or chart view of the active query. The user must approve it, and Studio runs the full query on that page. You get no rows from it. set_chart and set_map_view work only on their own page.",
         parameters: strictObject({ view: { type: "string", enum: ["map", "table", "chart"] } }),
-        readOnly: true,
         async run(args, ctx) {
             const view = args.view as ViewId;
             const page = builder.page();
@@ -146,7 +145,6 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             y: { type: "string", minLength: 1 },
             color: { type: ["string", "null"] }
         }),
-        readOnly: false,
         async run(args) {
             if (builder.page() !== "chart") {
                 throw new ToolError(pageErrorView("chart"));
@@ -179,7 +177,6 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             center: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
             zoom: { type: "number" }
         }),
-        readOnly: false,
         async run(args) {
             if (builder.page() !== "map") {
                 throw new ToolError(pageErrorView("map"));

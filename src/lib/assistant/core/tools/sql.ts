@@ -29,7 +29,6 @@ export function sqlReadTools(builder: BuilderHost): ToolEntry[] {
         description:
             "Read the SQL text of the active SQL block. For a builder block, call get_query_sql.",
         parameters: strictObject({}),
-        readOnly: true,
         async run() {
             requirePage(builder);
             const block = builder.block();
@@ -54,7 +53,6 @@ export function sqlTools(builder: BuilderHost, permissions: AssistantPermissions
         description:
             "Write one read-only SQL statement into a SQL block. Use SELECT, WITH or VALUES only. Quote names with double quotes. A builder block stays as it is: Studio makes a new SQL block. The user clicks Run. Use only functions that list_functions gives.",
         parameters: strictObject({ sql: { type: "string", minLength: 1 } }),
-        readOnly: false,
         async run(args, ctx) {
             requireWorkbench(builder);
             // The user can turn the permission off during a turn.

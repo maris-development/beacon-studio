@@ -138,7 +138,6 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             search: NULLABLE_STRING,
             offset: NULLABLE_OFFSET
         }),
-        readOnly: true,
         async run(args, ctx) {
             const node = pickNode(host, args.node);
             const words = searchWords(args.search);
@@ -179,7 +178,6 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             search: NULLABLE_STRING,
             offset: NULLABLE_OFFSET
         }),
-        readOnly: true,
         async run(args, ctx) {
             const node = pickNode(host, args.node);
             const table = resolveTable(await cache.tables(node), String(args.table_name));
@@ -215,7 +213,6 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             pattern: NULLABLE_STRING,
             limit: { type: ["integer", "null"], minimum: 1, maximum: MAX_DATASETS }
         }),
-        readOnly: true,
         async run(args) {
             const node = pickNode(host, args.node);
             let limit = DEFAULT_DATASETS;
@@ -241,7 +238,6 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             types: { type: ["array", "null"], items: { type: "string" }, maxItems: MAX_TYPES },
             offset: NULLABLE_OFFSET
         }),
-        readOnly: true,
         async run(args, ctx) {
             const node = pickNode(host, args.node);
             const words = searchWords(args.search);
@@ -298,7 +294,6 @@ export function metadataTools(host: StudioHost, cache: MetadataCache): ToolEntry
             search: NULLABLE_STRING,
             offset: NULLABLE_OFFSET
         }),
-        readOnly: true,
         async run(args) {
             const node = pickNode(host, args.node);
             const words = searchWords(args.search);
@@ -345,7 +340,6 @@ export function columnValuesTools(host: StudioHost, cache: MetadataCache): ToolE
             table_name: { type: "string", minLength: 1 },
             column: { type: "string", minLength: 1 }
         }),
-        readOnly: true,
         async run(args, ctx) {
             // The user can turn the permission off during a turn.
             if (!ctx.permissions.statistics) {

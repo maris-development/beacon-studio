@@ -569,17 +569,12 @@ describe("builder tools", () => {
         expect(writes).toEqual([]);
     });
 
-    it("marks only the read tools as read-only", () => {
+    it("lists the query read tools", () => {
         const { builder } = makeBuilder(makeBlock());
-        const tools = builderTools(host, builder, new MetadataCache(host), COUNT_ON);
-        expect(tools.filter((tool) => tool.readOnly).map((tool) => tool.name)).toEqual([
-            "count_rows"
-        ]);
         expect(queryReadTools(builder).map((tool) => tool.name)).toEqual([
             "get_query",
             "get_query_sql"
         ]);
-        expect(queryReadTools(builder).every((tool) => tool.readOnly)).toBe(true);
     });
 
     it("offers count_rows only with the permission", () => {
@@ -598,7 +593,6 @@ describe("builder tools", () => {
         expect(tool?.description).toBe(
             "Count the rows of the active builder query with its filters and area. Returns count and seconds. Use it to check a filter before the user clicks Run."
         );
-        expect(tool?.readOnly).toBe(true);
     });
 
     it("counts the rows of the active block", async () => {

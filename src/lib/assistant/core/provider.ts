@@ -4,7 +4,6 @@ import {
     type ChatMessage,
     type ChatRequest,
     type ChatResult,
-    type FinishReason,
     type ProviderConfig,
     type ToolCall
 } from "./types";
@@ -40,23 +39,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
 }
 
-function finishOf(reason: unknown): FinishReason {
-    if (reason === "stop" || reason === "tool_calls" || reason === "length") {
-        return reason;
-    }
-    return "other";
-}
-
-function usageOf(value: unknown): ChatResult["usage"] {
-    if (!isRecord(value)) {
-        return null;
-    }
-    if (typeof value.prompt_tokens !== "number" || typeof value.completion_tokens !== "number") {
-        return null;
-    }
-    return { prompt: value.prompt_tokens, completion: value.completion_tokens };
-}
-
 function wireMessage(message: ChatMessage): Record<string, unknown> {
     const out: Record<string, unknown> = { role: message.role, content: message.content };
     if (message.toolCalls && message.toolCalls.length > 0) {
@@ -72,14 +54,8 @@ function wireMessage(message: ChatMessage): Record<string, unknown> {
     return out;
 }
 
-function finishResult(
-    content: string,
-    calls: Map<number, ToolCall>,
-    reason: unknown,
-    usage: ChatResult["usage"]
-): ChatResult {
+function finishResult(content: string, calls: Map<number, ToolCall>): ChatResult {
     const message: ChatMessage = { role: "assistant", content };
-    let finish = finishOf(reason);
     if (calls.size > 0) {
         message.toolCalls = [...calls.entries()]
             .sort((a, b) => a[0] - b[0])
@@ -89,11 +65,8 @@ function finishResult(
                 }
                 return call;
             });
-        if (finish !== "length") {
-            finish = "tool_calls";
-        }
     }
-    return { message, finish, usage };
+    return { message };
 }
 
 function firstChoice(json: unknown): unknown {
@@ -195,8 +168,6 @@ export function createProvider(
         req: ChatRequest
     ): Promise<ChatResult> {
         let content = "";
-        let reason: unknown = null;
-        let usage: ChatResult["usage"] = null;
         const calls = new Map<number, ToolCall>();
         for await (const data of readSseData(body, req.signal)) {
             const chunk = parseJson(data);
@@ -207,16 +178,9 @@ export function createProvider(
             if (errorText !== null) {
                 throw new ProviderError("http", safe(errorText).slice(0, 500));
             }
-            const parsedUsage = usageOf(chunk.usage);
-            if (parsedUsage) {
-                usage = parsedUsage;
-            }
             const choice = firstChoice(chunk);
             if (!isRecord(choice)) {
                 continue;
-            }
-            if (choice.finish_reason) {
-                reason = choice.finish_reason;
             }
             const delta = choice.delta;
             if (!isRecord(delta)) {
@@ -233,7 +197,7 @@ export function createProvider(
         if (req.signal.aborted) {
             throw new ProviderError("aborted", "The request was stopped.");
         }
-        return finishResult(content, calls, reason, usage);
+        return finishResult(content, calls);
     }
 
     function readWhole(json: unknown): ChatResult {
@@ -256,11 +220,7 @@ export function createProvider(
         if (typeof message.content === "string") {
             content = message.content;
         }
-        let usage: ChatResult["usage"] = null;
-        if (isRecord(json)) {
-            usage = usageOf(json.usage);
-        }
-        return finishResult(content, calls, choice.finish_reason, usage);
+        return finishResult(content, calls);
     }
 
     return {

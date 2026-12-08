@@ -52,7 +52,6 @@ export function nodeTools(host: StudioHost): ToolEntry[] {
         description:
             "List the Beacon nodes in Studio and the default node. Pass a node name or URL as node to another tool to read that node.",
         parameters: strictObject({}),
-        readOnly: true,
         async run() {
             return {
                 default: host.node()?.name ?? null,

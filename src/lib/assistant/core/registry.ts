@@ -1,6 +1,6 @@
 import type { ViewId } from "./host-api";
 import type { AssistantPermissions, ToolCall, ToolDefinition, ToolOutcome } from "./types";
-import { validateArgs, type JsonSchema } from "./validate";
+import { validateArgs, type JsonSchema, type ValidateResult } from "./validate";
 
 export const DENIED_ERROR = "The user did not approve.";
 
@@ -24,7 +24,6 @@ export interface ToolEntry {
     name: string;
     description: string;
     parameters: JsonSchema;
-    readOnly: boolean;
     run(args: Record<string, unknown>, ctx: ToolContext): Promise<unknown>;
 }
 
@@ -50,7 +49,7 @@ function failure(error: string): ToolOutcome {
     return { ok: false, content: JSON.stringify({ error: error.slice(0, MAX_ERROR_LENGTH) }) };
 }
 
-function parseArguments(text: string): { ok: true; value: unknown } | { ok: false; error: string } {
+function parseArguments(text: string): ValidateResult {
     if (text.trim() === "") {
         return { ok: true, value: {} };
     }

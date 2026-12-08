@@ -11,17 +11,13 @@ function toolResult(name: string): ChatResult {
             role: "assistant",
             content: "",
             toolCalls: [{ id: "1", name, arguments: "{}" }]
-        },
-        finish: "tool_calls",
-        usage: null
+        }
     };
 }
 
 function textResult(): ChatResult {
     return {
-        message: { role: "assistant", content: "Ready." },
-        finish: "stop",
-        usage: null
+        message: { role: "assistant", content: "Ready." }
     };
 }
 

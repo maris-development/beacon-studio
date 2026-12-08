@@ -10,7 +10,6 @@ export function previewTools(builder: BuilderHost): ToolEntry[] {
         description:
             "Run a preview of the active query on its node: at most 100 rows, at most 30 seconds. The user must approve each run. You get the row count and the column names, plus column statistics and up to 20 rows when the user allows it.",
         parameters: strictObject({}),
-        readOnly: true,
         async run(_args, ctx) {
             requireWorkbench(builder);
             const block = builder.block();

@@ -441,7 +441,6 @@ describe("metadata tools", () => {
             const properties = Object.keys(tool.parameters.properties as object);
             expect(tool.parameters.additionalProperties).toBe(false);
             expect(tool.parameters.required).toEqual(properties);
-            expect(tool.readOnly).toBe(true);
         }
     });
 });
@@ -680,7 +679,6 @@ describe("get_column_values", () => {
             cache,
             STATS
         ).find((entry) => entry.name === "get_column_values");
-        expect(tool?.readOnly).toBe(true);
         expect(tool?.description).toBe(
             "Read the min, max, null count and the 20 most common values of one column. The user must approve each run. Only with column statistics allowed."
         );
