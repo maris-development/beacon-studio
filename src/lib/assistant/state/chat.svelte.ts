@@ -177,14 +177,9 @@ export class AssistantChat {
             // The first list only serves the loop check for tool call text. Each model call asks again.
             toolkit = this.deps.toolkit();
             const firstTools = toolkit?.definitions ?? [];
-            // The system message is a placeholder. Each model call replaces it.
-            const messages: ChatMessage[] = [
-                { role: "system", content: "" },
-                ...this.transcript,
-                userMessage
-            ];
+            const messages: ChatMessage[] = [...this.transcript, userMessage];
             const result = await runLoop(messages, {
-                tools: firstTools,
+                toolNames: firstTools.map((tool) => tool.name),
                 callModel: async (history, _onText, options) => {
                     let offered: ToolDefinition[] | undefined;
                     if (options.tools) {
@@ -196,7 +191,7 @@ export class AssistantChat {
                     }
                     const request: ChatMessage[] = [
                         { role: "system", content: this.deps.systemPrompt() },
-                        ...history.slice(1)
+                        ...history
                     ];
                     const step = await this.callModel(
                         provider,

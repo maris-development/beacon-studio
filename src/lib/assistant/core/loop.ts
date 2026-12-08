@@ -1,10 +1,4 @@
-import type {
-    ChatMessage,
-    ChatResult,
-    ToolCall,
-    ToolDefinition,
-    ToolOutcome
-} from "./chat-protocol";
+import type { ChatMessage, ChatResult, ToolCall, ToolOutcome } from "./chat-protocol";
 
 export type LoopEvent =
     | { type: "text"; delta: string }
@@ -14,7 +8,7 @@ export type LoopEvent =
 export type LoopEnd = "done" | "modelLimit" | "toolLimit" | "repeatedErrors" | "toolCallInText";
 
 export interface LoopDeps {
-    tools: ToolDefinition[];
+    toolNames: string[];
     callModel(
         messages: ChatMessage[],
         onText: (delta: string) => void,
@@ -68,7 +62,6 @@ export async function runLoop(
     limits: typeof LOOP_LIMITS = LOOP_LIMITS
 ): Promise<{ added: ChatMessage[]; end: LoopEnd }> {
     const added: ChatMessage[] = [];
-    const toolNames = deps.tools.map((tool) => tool.name);
     let modelCalls = 0;
     let toolCalls = 0;
     let errorTool: string | null = null;
@@ -96,7 +89,7 @@ export async function runLoop(
         added.push(result.message);
 
         if (calls.length === 0) {
-            if (looksLikeToolCallText(result.message.content, toolNames)) {
+            if (looksLikeToolCallText(result.message.content, deps.toolNames)) {
                 return { added, end: "toolCallInText" };
             }
             return { added, end: "done" };

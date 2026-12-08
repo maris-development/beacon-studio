@@ -46,7 +46,7 @@ function fake(
     };
     let ids = 0;
     state.deps = {
-        tools: [],
+        toolNames: [],
         callId: () => {
             ids += 1;
             return `n${ids}`;
@@ -77,10 +77,7 @@ function fake(
     return state;
 }
 
-const START: ChatMessage[] = [
-    { role: "system", content: "SYS" },
-    { role: "user", content: "q" }
-];
+const START: ChatMessage[] = [{ role: "user", content: "q" }];
 
 describe("runLoop", () => {
     it("returns done after a reply without tool calls", async () => {
@@ -235,7 +232,7 @@ describe("runLoop", () => {
 
     it("ends with toolCallInText for a JSON tool call in the text", async () => {
         const f = fake([reply('{"name":"list_tables","arguments":{}}')]);
-        f.deps.tools = [{ name: "list_tables", description: "", parameters: {} }];
+        f.deps.toolNames = ["list_tables"];
         const result = await runLoop(START, f.deps);
         expect(result.end).toBe("toolCallInText");
         expect(result.added).toEqual([
@@ -245,7 +242,7 @@ describe("runLoop", () => {
 
     it("does not flag plain JSON without a tool name", async () => {
         const f = fake([reply('{"name":"Alice","age":3}')]);
-        f.deps.tools = [{ name: "list_tables", description: "", parameters: {} }];
+        f.deps.toolNames = ["list_tables"];
         expect((await runLoop(START, f.deps)).end).toBe("done");
     });
 
