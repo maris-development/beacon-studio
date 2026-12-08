@@ -48,7 +48,24 @@
 
     // Independent collapse state for each pane.
     let leftOpen = $state(true);
-    let rightOpen = $state(true);
+    // The Code pane starts closed. The SQL Preview holds Run, so it starts open.
+    let codeOpen = $state(false);
+    let previewOpen = $state(true);
+
+    const sqlMode = $derived(queryModeOf(workspace.activeBlock) === "sql");
+
+    const rightOpen = $derived.by(() => {
+        if (sqlMode) return previewOpen;
+        return codeOpen;
+    });
+
+    function toggleRight(): void {
+        if (sqlMode) {
+            previewOpen = !previewOpen;
+        } else {
+            codeOpen = !codeOpen;
+        }
+    }
 
     // Below this width the panes stack. Collapsing is off and both panes stay open.
     const NARROW_QUERY = "(max-width: 1024px)";
@@ -101,7 +118,6 @@
 
     const previewCode = $derived(codeFor(codeTab, activeQuery, activeNode));
 
-    const sqlMode = $derived(queryModeOf(workspace.activeBlock) === "sql");
     const activeSql = $derived(sqlTextOf(workspace.activeBlock));
     const blockIds = $derived(workspace.blocks.map((block) => block.id));
     const outputFormat = $derived(
@@ -200,6 +216,11 @@
         workspace.updateActiveDraft(draft, pair);
     }
 
+    /** Start the query of the active block again on the picked table. */
+    function handleTablePick(table: string) {
+        workspace.pickActiveTable(table);
+    }
+
     /** Put a node on the active block. The workspace empties the draft. */
     function handleNodeChange(node: BeaconNode) {
         // The workspace asks the user first, so the call answers later.
@@ -286,6 +307,7 @@
                         pendingSeed={QueryWorkspace.seedFor(workspace.activeBlock)}
                         coordinateColumns={workspace.activeBlock?.coordinateColumns ?? null}
                         onDraftChange={handleDraftChange}
+                        onTablePick={handleTablePick}
                         workbenchActions={queryActions}
                     />
                 {/key}
@@ -307,7 +329,7 @@
                         : rightOpen
                           ? $t("workbench.panes.collapseCode")
                           : $t("workbench.panes.expandCode")}
-                    onclick={() => (rightOpen = !rightOpen)}
+                    onclick={toggleRight}
                 >
                     {#if rightOpen}
                         <ChevronRight />

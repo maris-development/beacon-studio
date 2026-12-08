@@ -34,7 +34,7 @@
 
     // The sidebar and the page header both read these, so the layout owns them.
     let isMobile = $state(false);
-    let collapsed = $state(false);
+    let collapsed = $state(true);
 
     // The import only exists in a build with STUDIO_ASSISTANT=on.
     const assistant = ASSISTANT_BUILD_ENABLED ? import("@/assistant") : null;
@@ -71,11 +71,11 @@
         const stopTelemetry = initTelemetry();
         const stopHealthMonitor = startHealthMonitor();
 
-        // Follow the viewport width. The sidebar starts closed on a phone.
+        // Follow the viewport width. The sidebar starts closed, and closes again on a change of width.
         const mobileQuery = window.matchMedia(MOBILE_QUERY);
         const applyMobile = (matches: boolean) => {
             isMobile = matches;
-            collapsed = matches;
+            collapsed = true;
         };
         applyMobile(mobileQuery.matches);
         const onMobileChange = (event: MediaQueryListEvent) => applyMobile(event.matches);
