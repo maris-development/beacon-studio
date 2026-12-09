@@ -5,6 +5,7 @@
     import Button from "@/components/buttons/Button.svelte";
     import { assistantT } from "../i18n";
     import { assistantChat } from "../state/chat.svelte";
+    import { setArchived } from "../state/chat-history";
     import ChatMessage from "./ChatMessage.svelte";
 
     const STICK_DISTANCE = 24;
@@ -13,7 +14,18 @@
     let list: HTMLDivElement | undefined = $state();
     let stick = true;
 
-    const canSend = $derived(!assistantChat.busy && input.trim() !== "");
+    const canSend = $derived(
+        !assistantChat.busy && assistantChat.readOnly === null && input.trim() !== ""
+    );
+
+    async function restore() {
+        const id = assistantChat.chatId;
+        if (!id) {
+            return;
+        }
+        await setArchived(id, false);
+        assistantChat.markArchived(false);
+    }
 
     function onScroll() {
         if (!list) {
@@ -78,6 +90,25 @@
             <ChatMessage {message} />
         {/each}
     </div>
+    {#if assistantChat.readOnly?.reason === "version"}
+        <div class="notice">
+            <p class="warning">{$assistantT("chat.readOnlyVersion")}</p>
+            <Button type="button" variant="outline" size="sm" onclick={() => assistantChat.clear()}>
+                {$assistantT("chat.newChat")}
+            </Button>
+        </div>
+    {:else if assistantChat.readOnly?.reason === "archived"}
+        <div class="notice">
+            <p class="warning">{$assistantT("chat.readOnlyArchived")}</p>
+            <Button type="button" variant="outline" size="sm" onclick={restore}>
+                {$assistantT("history.restore")}
+            </Button>
+        </div>
+    {:else if assistantChat.continued}
+        <div class="notice">
+            <p class="warning">{$assistantT("chat.continuedWarning")}</p>
+        </div>
+    {/if}
     <form
         class="input"
         onsubmit={(event) => {
@@ -89,6 +120,7 @@
             bind:value={input}
             onkeydown={onKeydown}
             rows="2"
+            disabled={assistantChat.readOnly !== null}
             placeholder={$assistantT("chat.placeholder")}
             aria-label={$assistantT("chat.placeholder")}
         ></textarea>
@@ -132,6 +164,17 @@
         background: var(--accent);
         color: var(--accent-foreground);
         font-size: var(--font-size-xs);
+    }
+
+    .notice {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0 0.75rem 0.5rem;
+
+        p {
+            flex: 1;
+        }
     }
 
     .empty {

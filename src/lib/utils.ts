@@ -711,6 +711,21 @@ export class VirtualPaginationArrowTableData {
     }
 }
 
+/** The first non-empty line of a text, trimmed, cut to `max` characters. */
+export function firstLine(text: string, max: number): string {
+    const line = text.split(/\r?\n/).find((item) => item.trim() !== "") ?? "";
+    return line.trim().slice(0, max);
+}
+
+/** Lower-case letters, digits and single dashes, no dash at the start or end, cut to `max` characters. */
+export function slugify(text: string, max: number): string {
+    const slug = text
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    return slug.slice(0, max).replace(/-+$/, "");
+}
+
 /** The origin of an http or https URL, or null for anything else. */
 export function originOf(baseUrl: string): string | null {
     try {

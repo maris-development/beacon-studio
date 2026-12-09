@@ -6,7 +6,9 @@
         "settings": "Ajustes del asistente",
         "newChat": "Nueva conversación",
         "back": "Volver a la conversación",
-        "noModel": "Ningún modelo configurado"
+        "noModel": "Ningún modelo configurado",
+        "history": "Historial de chats",
+        "export": "Exportar este chat"
     },
     "chat": {
         "noProvider": "Configura primero un modelo en los ajustes del asistente.",
@@ -18,6 +20,10 @@
         "placeholder": "Escribe un mensaje",
         "send": "Enviar",
         "stop": "Detener",
+        "readOnlyVersion": "Este chat viene de otra versión del asistente. Puedes leerlo, pero no continuarlo.",
+        "readOnlyArchived": "Este chat está archivado. Restáuralo para continuar.",
+        "continuedWarning": "Este chat continúa una conversación anterior. Tu próximo mensaje envía de nuevo toda la conversación anterior al modelo, con los resultados de las herramientas y las filas de datos.",
+        "newChat": "Nuevo chat",
         "stopped": "Detenido",
         "you": "Tú",
         "assistant": "Asistente",
@@ -53,6 +59,21 @@
         "deny": "Denegar",
         "approved": "Aprobado",
         "denied": "Denegado"
+    },
+    "history": {
+        "title": "Historial de chats",
+        "tabHistory": "Historial",
+        "tabArchive": "Archivo",
+        "open": "Abrir",
+        "archive": "Archivar",
+        "restore": "Restaurar",
+        "export": "Exportar",
+        "delete": "Eliminar",
+        "deleteTitle": "Eliminar chat",
+        "deleteMessage": "¿Eliminar \"{title}\"? No se puede deshacer.",
+        "empty": "Aún no hay chats.",
+        "archiveEmpty": "No hay chats archivados.",
+        "unavailable": "Este navegador no puede guardar chats. El chat funciona hasta que cierres la pestaña."
     },
     "settings": {
         "info": "Más información",

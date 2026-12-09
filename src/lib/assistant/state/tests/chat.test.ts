@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { AssistantChat, type Toolkit } from "../chat.svelte";
+import { AssistantChat, type ChatDeps, type DisplayMessage, type Toolkit } from "../chat.svelte";
+import type { ChatRecord, TabEntry } from "../chat-history";
+import { ASSISTANT_VERSION } from "../../core/version";
+import { makeEmptyDraft } from "@/query/draft";
+import { makeBlock, makeBuilder, NODE } from "../../core/tools/tests/fixtures";
 import {
     ProviderError,
     type ChatRequest,
@@ -27,12 +31,34 @@ function fakeProvider(handler: Handler, requests: ChatRequest[] = []): Provider 
     };
 }
 
-function makeChat(provider: Provider | null, toolkit: Toolkit | null = null) {
+// The history deps of a test that does not look at the history.
+const HISTORY_DEPS = {
+    builder: makeBuilder(),
+    node: () => NODE,
+    save: async () => true,
+    writeTab: () => {}
+};
+
+interface SavedCall {
+    record: ChatRecord;
+    create: boolean;
+}
+
+function makeChat(
+    provider: Provider | null,
+    toolkit: Toolkit | null = null,
+    overrides: Partial<ChatDeps> = {}
+) {
     return new AssistantChat({
         makeProvider: () => provider,
         systemPrompt: () => "SYS",
         toolkit: () => toolkit,
-        prepare: async () => {}
+        prepare: async () => {},
+        builder: makeBuilder(),
+        node: () => NODE,
+        save: async () => true,
+        writeTab: () => {},
+        ...overrides
     });
 }
 
@@ -237,6 +263,7 @@ describe("AssistantChat", () => {
         const seen: string[] = [];
         const events: string[] = [];
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             prepare: async () => {
                 await new Promise((resolve) => setTimeout(resolve, 5));
                 token = "sk-1";
@@ -257,6 +284,7 @@ describe("AssistantChat", () => {
 
     it("sends also when prepare fails", async () => {
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             prepare: async () => {
                 throw new Error("vault");
             },
@@ -272,6 +300,7 @@ describe("AssistantChat", () => {
     it("stops a send that waits for prepare", async () => {
         const requests: ChatRequest[] = [];
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             prepare: () => new Promise((resolve) => setTimeout(resolve, 5)),
             makeProvider: () => fakeProvider(async () => done("a"), requests),
             systemPrompt: () => "SYS",
@@ -287,6 +316,7 @@ describe("AssistantChat", () => {
 
     it("fails the reply and frees the chat when makeProvider throws", async () => {
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             prepare: async () => {},
             makeProvider: () => {
                 throw new Error("boom");
@@ -302,6 +332,7 @@ describe("AssistantChat", () => {
     it("ignores a second send while prepare runs", async () => {
         const makeProvider = vi.fn(() => fakeProvider(async () => done("a")));
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             prepare: () => new Promise((resolve) => setTimeout(resolve, 5)),
             makeProvider,
             systemPrompt: () => "SYS",
@@ -569,6 +600,7 @@ describe("AssistantChat with tools", () => {
         let asked = 0;
         const requests: ChatRequest[] = [];
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             makeProvider: () => queued([done("a1"), done("a2")], requests),
             prepare: async () => {},
             systemPrompt: () => "SYS",
@@ -594,6 +626,7 @@ describe("AssistantChat with tools", () => {
         let asked = 0;
         const requests: ChatRequest[] = [];
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             makeProvider: () =>
                 queued(
                     [
@@ -626,6 +659,7 @@ describe("AssistantChat with tools", () => {
         let index = 0;
         const requests: ChatRequest[] = [];
         const chat = new AssistantChat({
+            ...HISTORY_DEPS,
             makeProvider: () => queued([toolReply(CALL), done("ok")], requests),
             prepare: async () => {},
             systemPrompt: () => prompts[Math.min(index++, prompts.length - 1)],
@@ -795,6 +829,380 @@ describe("AssistantChat with tools", () => {
             await turn;
             expect(chat.messages[1].tools[0].approval?.state).toBe("approved");
             expect(chat.messages[1].tools[0].state).toBe("done");
+        });
+    });
+
+    describe("history", () => {
+        function recording(saved: SavedCall[], answer: () => Promise<boolean> = async () => true) {
+            return {
+                save: async (record: ChatRecord, options: { create: boolean }) => {
+                    saved.push({ record, create: options.create });
+                    return answer();
+                }
+            };
+        }
+
+        function message(overrides: Partial<DisplayMessage>): DisplayMessage {
+            return {
+                id: "m1",
+                role: "user",
+                text: "q",
+                state: "done",
+                error: null,
+                tools: [],
+                notice: null,
+                noticeValues: null,
+                ...overrides
+            };
+        }
+
+        function stored(overrides: Partial<ChatRecord> = {}): ChatRecord {
+            return {
+                format: 1,
+                id: "chat-1",
+                assistantVersion: ASSISTANT_VERSION,
+                title: "q",
+                node: NODE,
+                createdAt: 1,
+                updatedAt: 1,
+                listedAt: 1,
+                archived: false,
+                target: null,
+                messages: [
+                    message({ id: "m1" }),
+                    message({ id: "m7", role: "assistant", text: "a" })
+                ],
+                transcript: [
+                    { role: "user", content: "q" },
+                    {
+                        role: "assistant",
+                        content: "",
+                        toolCalls: [{ id: "call_4", name: "list_tables", arguments: "{}" }]
+                    },
+                    { role: "tool", content: "{}", toolCallId: "call_4" },
+                    { role: "assistant", content: "a" }
+                ],
+                ...overrides
+            };
+        }
+
+        it("saves after the user message and at the end of the turn", async () => {
+            const saved: SavedCall[] = [];
+            const chat = makeChat(
+                fakeProvider(async () => done("a1")),
+                null,
+                recording(saved)
+            );
+            await chat.send("  first line\nmore");
+            await chat.whenSaved();
+            expect(saved).toHaveLength(2);
+            expect(saved[0].create).toBe(true);
+            expect(saved[0].record.messages[1].state).toBe("streaming");
+            expect(saved[1].create).toBe(false);
+            expect(saved[1].record.messages[1].state).toBe("done");
+            const record = saved[1].record;
+            expect(record.id).toBe(chat.chatId);
+            expect(record.title).toBe("first line");
+            expect(record.node).toEqual(NODE);
+            expect(record.assistantVersion).toBe(ASSISTANT_VERSION);
+            expect(record.transcript).toEqual([
+                { role: "user", content: "first line\nmore" },
+                { role: "assistant", content: "a1" }
+            ]);
+        });
+
+        it("saves at the end of a failed and a stopped turn", async () => {
+            const saved: SavedCall[] = [];
+            const failing = makeChat(
+                fakeProvider(async () => {
+                    throw new ProviderError("network", "down");
+                }),
+                null,
+                recording(saved)
+            );
+            await failing.send("q");
+            await failing.whenSaved();
+            expect(saved.at(-1)?.record.messages[1].state).toBe("failed");
+
+            const stopping = makeChat(
+                fakeProvider((req) => waitAbort(req)),
+                null,
+                recording(saved)
+            );
+            const turn = stopping.send("q");
+            await tick();
+            stopping.stop();
+            await turn;
+            await stopping.whenSaved();
+            expect(saved.at(-1)?.record.messages[1].state).toBe("stopped");
+        });
+
+        it("saves after an approval answer", async () => {
+            const saved: SavedCall[] = [];
+            const toolkit: Toolkit = {
+                definitions: [DEFINITION],
+                run: async (_call, _signal, approve) => {
+                    await approve({
+                        kind: "preview",
+                        node: "A",
+                        statements: ["SELECT 1"],
+                        json: null
+                    });
+                    return { ok: true, content: "{}" };
+                }
+            };
+            const chat = makeChat(
+                queued([toolReply(CALL), done("end")]),
+                toolkit,
+                recording(saved)
+            );
+            const turn = chat.send("q");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            chat.answerApproval(chat.messages[1].tools[0].id, true);
+            await turn;
+            await chat.whenSaved();
+            const states = saved.map((call) => call.record.messages[1].tools[0]?.approval?.state);
+            expect(states).toContain("approved");
+            expect(saved.length).toBeGreaterThanOrEqual(3);
+        });
+
+        it("saves no empty chat", async () => {
+            const saved: SavedCall[] = [];
+            const chat = makeChat(null, null, recording(saved));
+            chat.clear();
+            await chat.whenSaved();
+            expect(saved).toEqual([]);
+        });
+
+        it("stops saving a chat that another tab deleted", async () => {
+            const saved: SavedCall[] = [];
+            let first = true;
+            const answer = async () => {
+                const result = first;
+                first = false;
+                return result;
+            };
+            const chat = makeChat(
+                fakeProvider(async () => done("a")),
+                null,
+                recording(saved, answer)
+            );
+            await chat.send("q1");
+            await chat.whenSaved();
+            const count = saved.length;
+            await chat.send("q2");
+            await chat.whenSaved();
+            expect(saved).toHaveLength(count);
+        });
+
+        it("saves a new chat after a clear while the old chat still saves", async () => {
+            const ids = new Set<string>();
+            const save = async (record: ChatRecord, options: { create: boolean }) => {
+                if (!options.create && !ids.has(record.id)) {
+                    return false;
+                }
+                ids.add(record.id);
+                return true;
+            };
+            const toolkit: Toolkit = {
+                definitions: [DEFINITION],
+                run: async (_call, _signal, approve) => {
+                    await approve({
+                        kind: "preview",
+                        node: "A",
+                        statements: ["SELECT 1"],
+                        json: null
+                    });
+                    return { ok: true, content: "{}" };
+                }
+            };
+            const chat = makeChat(queued([toolReply(CALL), done("a"), done("b")]), toolkit, {
+                save
+            });
+            const turn = chat.send("old");
+            await vi.waitFor(() => expect(chat.waitingApproval).toBe(true));
+            chat.clear();
+            await turn;
+            await chat.send("new");
+            await chat.send("again");
+            await chat.whenSaved();
+            expect(ids.has(chat.chatId!)).toBe(true);
+        });
+
+        it("keeps a running turn when the user opens the chat that is open", async () => {
+            const chat = makeChat(fakeProvider((req) => waitAbort(req)));
+            const turn = chat.send("q");
+            await tick();
+            chat.open(stored({ id: chat.chatId! }), { continued: true });
+            expect(chat.busy).toBe(true);
+            expect(chat.messages[1].state).toBe("streaming");
+            chat.stop();
+            await turn;
+        });
+
+        it("ends the turn when a save rejects", async () => {
+            const chat = makeChat(
+                fakeProvider(async () => done("a")),
+                null,
+                {
+                    save: async () => {
+                        throw new Error("quota");
+                    }
+                }
+            );
+            await chat.send("q");
+            await chat.whenSaved();
+            expect(chat.messages[1].state).toBe("done");
+        });
+
+        it("repairs a turn that a reload broke", () => {
+            const chat = makeChat(null);
+            chat.open(
+                stored({
+                    messages: [
+                        message({ id: "m1" }),
+                        message({
+                            id: "m2",
+                            role: "assistant",
+                            state: "streaming",
+                            tools: [
+                                {
+                                    id: "call_1",
+                                    name: "preview_query",
+                                    args: "{}",
+                                    state: "running",
+                                    error: null,
+                                    approval: {
+                                        request: {
+                                            kind: "preview",
+                                            node: "A",
+                                            statements: [],
+                                            json: null
+                                        },
+                                        state: "waiting"
+                                    }
+                                }
+                            ]
+                        })
+                    ]
+                }),
+                { continued: true }
+            );
+            const reply = chat.messages[1];
+            expect(reply.state).toBe("stopped");
+            expect(reply.tools[0].state).toBe("failed");
+            expect(reply.tools[0].approval?.state).toBe("denied");
+            expect(chat.waitingApproval).toBe(false);
+        });
+
+        it("goes on from the highest ids of an opened chat", async () => {
+            const requests: ChatRequest[] = [];
+            const chat = makeChat(
+                queued([toolReply({ ...CALL, id: "x" }), done("b")], requests),
+                fakeToolkit()
+            );
+            chat.open(stored(), { continued: true });
+            await chat.send("q2");
+            expect(chat.messages.slice(2).map((item) => item.id)).toEqual(["m8", "m9"]);
+            expect(chat.messages[3].tools[0].id).toBe("call_5");
+            expect(requests[0].messages.slice(1, 5)).toEqual(stored().transcript);
+        });
+
+        it("opens a chat of another version read-only", async () => {
+            const saved: SavedCall[] = [];
+            const chat = makeChat(
+                fakeProvider(async () => done("a")),
+                null,
+                recording(saved)
+            );
+            chat.open(stored({ assistantVersion: ASSISTANT_VERSION + 1 }), { continued: true });
+            expect(chat.readOnly).toEqual({ reason: "version" });
+            await chat.send("q");
+            expect(chat.messages).toHaveLength(2);
+            expect(saved).toEqual([]);
+        });
+
+        it("opens an archived chat read-only until a restore", () => {
+            const chat = makeChat(null);
+            chat.open(stored({ archived: true }), { continued: true });
+            expect(chat.readOnly).toEqual({ reason: "archived" });
+            chat.markArchived(false);
+            expect(chat.readOnly).toBeNull();
+            chat.markArchived(true);
+            expect(chat.readOnly).toEqual({ reason: "archived" });
+        });
+
+        it("gives the version reason when both apply", () => {
+            const chat = makeChat(null);
+            chat.open(stored({ archived: true, assistantVersion: 0 }), { continued: true });
+            expect(chat.readOnly).toEqual({ reason: "version" });
+            chat.markArchived(false);
+            expect(chat.readOnly).toEqual({ reason: "version" });
+        });
+
+        it("goes back to the block of a continued chat and ends the warning", async () => {
+            const targetBlock = vi.fn(async () => makeBlock());
+            const target = { blockId: "b1", node: NODE, mode: "builder" as const, table: "ctd" };
+            const call: ToolCall = { id: "x", name: "set_columns", arguments: "{}" };
+            const chat = makeChat(queued([toolReply(call), done("ok")]), fakeToolkit(), {
+                builder: makeBuilder({ targetBlock })
+            });
+            chat.open(stored({ target }), { continued: true });
+            expect(chat.continued).toBe(true);
+            await chat.send("change it");
+            expect(targetBlock).toHaveBeenCalledWith(target);
+            expect(chat.continued).toBe(false);
+        });
+
+        it("saves the block that a write tool used as the target", async () => {
+            const saved: SavedCall[] = [];
+            const block = makeBlock({
+                id: "b9",
+                draft: { ...makeEmptyDraft(), tableName: "argo" }
+            });
+            const call: ToolCall = { id: "x", name: "set_columns", arguments: "{}" };
+            const chat = makeChat(queued([toolReply(call), done("ok")]), fakeToolkit(), {
+                ...recording(saved),
+                builder: makeBuilder({ block: () => block })
+            });
+            await chat.send("q");
+            await chat.whenSaved();
+            expect(saved.at(-1)?.record.target).toEqual({
+                blockId: "b9",
+                node: NODE,
+                mode: "builder",
+                table: "argo"
+            });
+        });
+
+        it("keeps the chat of the tab in the tab entry", async () => {
+            const entries: (TabEntry | null)[] = [];
+            const target = { blockId: "b1", node: NODE, mode: "sql" as const };
+            const chat = makeChat(
+                fakeProvider(async () => done("a")),
+                null,
+                {
+                    writeTab: (entry) => entries.push(entry)
+                }
+            );
+            chat.open(stored({ target }), { continued: true });
+            expect(entries.at(-1)).toEqual({ id: "chat-1", continued: true, targetPending: true });
+            await chat.send("q");
+            await chat.whenSaved();
+            expect(entries.at(-1)).toEqual({ id: "chat-1", continued: false, targetPending: true });
+            chat.clear();
+            expect(entries.at(-1)).toBeNull();
+            expect(chat.chatId).toBeNull();
+        });
+
+        it("restores the pending target of a reload", () => {
+            const chat = makeChat(null);
+            chat.open(stored({ target: { blockId: "b1", node: NODE, mode: "sql" } }), {
+                continued: false,
+                targetPending: true
+            });
+            expect(chat.continued).toBe(false);
+            expect(chat.toRecord()?.id).toBe("chat-1");
         });
     });
 });

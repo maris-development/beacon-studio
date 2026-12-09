@@ -3,6 +3,7 @@ import type { CompiledQuery } from "@/beacon-api/types";
 import type { MapCameraState } from "@/geo/map-camera";
 import type { CoordinatePair } from "@/geo/spatial-selection";
 import type { QueryDraft } from "@/query/draft";
+import type { ChatTarget } from "./chat-target";
 
 export interface HostNode {
     name: string;
@@ -72,6 +73,8 @@ export interface BuilderHost {
     builderBlock(): Promise<BuilderBlock>;
     /** The block for a new table: a new block for no block, a SQL block or another node. A new block gets the title. */
     tableBlock(node: HostNode | null, title: string | null): Promise<BuilderBlock>;
+    /** Makes the block of a continued chat active, or adds one on its node and table. Throws `ToolError` with `NODE_GONE_ERROR` when the node is gone. */
+    targetBlock(target: ChatTarget): Promise<BuilderBlock>;
     /** Picks the table of the active block as the user does, and returns the block after the write. */
     pickTable(blockId: string, table: string): BuilderBlock;
     writeDraft(blockId: string, draft: QueryDraft, pair?: CoordinatePair | null): void;

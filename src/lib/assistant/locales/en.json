@@ -6,7 +6,9 @@
         "settings": "Assistant settings",
         "newChat": "New chat",
         "back": "Back to the chat",
-        "noModel": "No model set"
+        "noModel": "No model set",
+        "history": "Chat history",
+        "export": "Export this chat"
     },
     "chat": {
         "noProvider": "Set a model in the assistant settings first.",
@@ -18,6 +20,10 @@
         "placeholder": "Type a message",
         "send": "Send",
         "stop": "Stop",
+        "readOnlyVersion": "This chat comes from another version of the assistant. You can read it, but you cannot continue it.",
+        "readOnlyArchived": "This chat is archived. Restore it to continue.",
+        "continuedWarning": "This chat continues an earlier conversation. Your next message sends the whole earlier conversation to the model again, with the tool results and data rows.",
+        "newChat": "New chat",
         "stopped": "Stopped",
         "you": "You",
         "assistant": "Assistant",
@@ -53,6 +59,21 @@
         "deny": "Deny",
         "approved": "Approved",
         "denied": "Denied"
+    },
+    "history": {
+        "title": "Chat history",
+        "tabHistory": "History",
+        "tabArchive": "Archive",
+        "open": "Open",
+        "archive": "Archive",
+        "restore": "Restore",
+        "export": "Export",
+        "delete": "Delete",
+        "deleteTitle": "Delete chat",
+        "deleteMessage": "Delete \"{title}\"? You cannot undo this.",
+        "empty": "No chats yet.",
+        "archiveEmpty": "No archived chats.",
+        "unavailable": "This browser cannot store chats. The chat works until you close the tab."
     },
     "settings": {
         "info": "More information",

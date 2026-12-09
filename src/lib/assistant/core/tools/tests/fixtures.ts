@@ -43,6 +43,9 @@ export function makeBuilder(overrides: Partial<BuilderHost> = {}): BuilderHost {
         tableBlock: async () => {
             throw new Error("not used");
         },
+        targetBlock: async () => {
+            throw new Error("not used");
+        },
         pickTable: () => {
             throw new Error("not used");
         },

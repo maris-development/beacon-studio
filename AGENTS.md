@@ -265,10 +265,13 @@ This section and the code hold the current rules. The first spec and its milesto
 - The result pages also register `applyView`. `set_chart` and `set_map_view` exist only on their own page. They apply through the page controller, because a write to `block.view` does not reach a mounted page. `show_view` navigates with `goto`, and the result page runs the query.
 - The strings live in `src/lib/assistant/locales/*.json`, under the prefix `assistant.`. `assistant/i18n.ts` adds them with `registerModuleCatalog`.
 - The toolkit and the system prompt are built before each model call (`toolsForPage`, `state/chat.svelte.ts`) from the active page and the permissions.
+- `core/version.ts` holds `ASSISTANT_VERSION`. A stored chat of another version opens read-only. When `core/tests/version.test.ts` fails, raise the version if an old transcript cannot follow the new tools or system prompt, then update `ASSISTANT_FINGERPRINT`.
+- `state/chat-history.ts` stores the chats in IndexedDB `beacon-studio.assistant-chats`, version 1, with two stores: `chats` (full record) and `headers` (list fields only). The lists and the 50-chat rule read only `headers`. Write both in one transaction. Never raise the version: `withVaultDb` then deletes every stored chat.
 - `show_view`, `get_query`, `get_query_sql` and `get_sql` exist on every page that calls `setActivePage`. Builder write tools and `count_rows` exist only on the workbench.
 - `list_nodes` exists on every page, with the metadata tools. These tools and `set_table` take a `node` (`core/tools/nodes.ts`: `pickNode`, `NODE_PARAM`).
 - With no `node`, a tool uses the node of the active block, else the selected node.
-- Only `set_table` can start a builder block (`studioBuilder.tableBlock`). It changes the table through `QueryWorkspace.pickActiveTable`.
+- Only `set_table` (`studioBuilder.tableBlock`) and `targetBlock` (a continued chat, `core/chat-target.ts`) can start a builder block. Both change the table through `QueryWorkspace.pickActiveTable`.
+- A stored chat links to its block through `ChatRecord.target` (block id, node URL, mode, table). `StoredQuery` holds no chat id. The first block tool of a continued chat goes back to that block, or adds a new block when the user changed its node or table.
 - `runLoop` gives each tool call a chat-unique id (`callId`). `send` awaits `restoreToken` (`ChatDeps.prepare`) before it builds the provider.
 - A builder tool writes through `updateActiveDraft`. That call skips the write with no error while the block needs a draft seed, so the tool reads the block again and reports it.
 - `QueryBuilder` follows a table from another writer in an `$effect.pre`. A plain `$effect` runs after the parameter block effects, which then emit the old table with the new columns.

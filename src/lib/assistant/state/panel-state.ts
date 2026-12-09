@@ -1,6 +1,8 @@
 import { persistedNormalized } from "./persisted";
 
-export type AssistantView = "chat" | "settings";
+export type AssistantView = "chat" | "settings" | "history";
+
+const VIEWS: readonly AssistantView[] = ["chat", "settings", "history"];
 
 export interface AssistantWindowState {
     open: boolean;
@@ -19,8 +21,9 @@ export function normalizeWindow(raw: unknown): AssistantWindowState {
     if (typeof record.open === "boolean") {
         result.open = record.open;
     }
-    if (record.view === "chat" || record.view === "settings") {
-        result.view = record.view;
+    const view = VIEWS.find((item) => item === record.view);
+    if (view) {
+        result.view = view;
     }
     return result;
 }

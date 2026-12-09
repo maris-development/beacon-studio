@@ -1,19 +1,25 @@
 <script lang="ts">
-    import { tick } from "svelte";
+    import { onMount, tick } from "svelte";
     import { get } from "svelte/store";
     import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
     import BotIcon from "@lucide/svelte/icons/bot";
     import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+    import DownloadIcon from "@lucide/svelte/icons/download";
+    import HistoryIcon from "@lucide/svelte/icons/history";
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import SquarePenIcon from "@lucide/svelte/icons/square-pen";
     import Button from "@/components/buttons/Button.svelte";
+    import { saveBlob } from "@/components/sql-editor/save-blob";
     import { activePageId } from "../host/studio-host";
     import { assistantT } from "../i18n";
-    import { assistantChat } from "../state/chat.svelte";
+    import { assistantChat, restoreTabChat } from "../state/chat.svelte";
+    import { exportFileName, exportJson } from "../state/chat-history";
+    import type { AssistantView } from "../state/panel-state";
     import { assistantConfig } from "../state/provider-config";
     import { assistantWindow } from "../state/panel-state";
     import AssistantSettings from "./AssistantSettings.svelte";
     import ChatView from "./ChatView.svelte";
+    import HistoryView from "./HistoryView.svelte";
 
     let launcher: HTMLButtonElement | null = $state(null);
 
@@ -45,8 +51,22 @@
         launcher?.focus();
     }
 
-    function setView(view: "chat" | "settings") {
+    function setView(view: AssistantView) {
         assistantWindow.update((state) => ({ ...state, view }));
+    }
+
+    onMount(() => {
+        void restoreTabChat();
+    });
+
+    function exportChat() {
+        const record = assistantChat.toRecord();
+        if (!record) {
+            return;
+        }
+        const now = new Date();
+        const blob = new Blob([exportJson(record, now)], { type: "application/json" });
+        saveBlob(blob, exportFileName(record, now));
     }
 
     async function back() {
@@ -98,7 +118,7 @@
         >
             <header>
                 <div class="heading">
-                    {#if $assistantWindow.view === "settings"}
+                    {#if $assistantWindow.view !== "chat"}
                         <Button
                             variant="ghost"
                             size="icon"
@@ -122,6 +142,25 @@
                     </div>
                 </div>
                 <div class="actions">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        title={$assistantT("window.export")}
+                        aria-label={$assistantT("window.export")}
+                        disabled={assistantChat.messages.length === 0}
+                        onclick={exportChat}
+                    >
+                        <DownloadIcon size={16} />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        title={$assistantT("window.history")}
+                        aria-label={$assistantT("window.history")}
+                        onclick={() => setView("history")}
+                    >
+                        <HistoryIcon size={16} />
+                    </Button>
                     <Button
                         variant="ghost"
                         size="icon"
@@ -154,8 +193,10 @@
             <div class="body">
                 {#if $assistantWindow.view === "chat"}
                     <ChatView />
-                {:else}
+                {:else if $assistantWindow.view === "settings"}
                     <AssistantSettings {onConnected} />
+                {:else}
+                    <HistoryView onOpened={back} />
                 {/if}
             </div>
         </div>

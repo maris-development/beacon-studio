@@ -6,7 +6,9 @@
         "settings": "Instellingen van de assistent",
         "newChat": "Nieuw gesprek",
         "back": "Terug naar het gesprek",
-        "noModel": "Geen model ingesteld"
+        "noModel": "Geen model ingesteld",
+        "history": "Chatgeschiedenis",
+        "export": "Deze chat exporteren"
     },
     "chat": {
         "noProvider": "Stel eerst een model in bij de instellingen van de assistent.",
@@ -18,6 +20,10 @@
         "placeholder": "Typ een bericht",
         "send": "Verstuur",
         "stop": "Stop",
+        "readOnlyVersion": "Deze chat komt van een andere versie van de assistent. Je kunt hem lezen, maar niet voortzetten.",
+        "readOnlyArchived": "Deze chat is gearchiveerd. Zet hem terug om verder te gaan.",
+        "continuedWarning": "Deze chat zet een eerder gesprek voort. Je volgende bericht stuurt het hele eerdere gesprek opnieuw naar het model, met de resultaten van de tools en de datarijen.",
+        "newChat": "Nieuwe chat",
         "stopped": "Gestopt",
         "you": "Jij",
         "assistant": "Assistent",
@@ -53,6 +59,21 @@
         "deny": "Weigeren",
         "approved": "Goedgekeurd",
         "denied": "Geweigerd"
+    },
+    "history": {
+        "title": "Chatgeschiedenis",
+        "tabHistory": "Geschiedenis",
+        "tabArchive": "Archief",
+        "open": "Openen",
+        "archive": "Archiveren",
+        "restore": "Terugzetten",
+        "export": "Exporteren",
+        "delete": "Verwijderen",
+        "deleteTitle": "Chat verwijderen",
+        "deleteMessage": "\"{title}\" verwijderen? Dit kun je niet ongedaan maken.",
+        "empty": "Nog geen chats.",
+        "archiveEmpty": "Geen gearchiveerde chats.",
+        "unavailable": "Deze browser kan geen chats opslaan. De chat werkt tot je het tabblad sluit."
     },
     "settings": {
         "info": "Meer informatie",

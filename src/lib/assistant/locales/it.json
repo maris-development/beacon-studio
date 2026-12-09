@@ -6,7 +6,9 @@
         "settings": "Impostazioni dell'assistente",
         "newChat": "Nuova conversazione",
         "back": "Torna alla conversazione",
-        "noModel": "Nessun modello impostato"
+        "noModel": "Nessun modello impostato",
+        "history": "Cronologia chat",
+        "export": "Esporta questa chat"
     },
     "chat": {
         "noProvider": "Imposta prima un modello nelle impostazioni dell'assistente.",
@@ -18,6 +20,10 @@
         "placeholder": "Scrivi un messaggio",
         "send": "Invia",
         "stop": "Interrompi",
+        "readOnlyVersion": "Questa chat proviene da un'altra versione dell'assistente. Puoi leggerla, ma non continuarla.",
+        "readOnlyArchived": "Questa chat è archiviata. Ripristinala per continuare.",
+        "continuedWarning": "Questa chat continua una conversazione precedente. Il tuo prossimo messaggio invia di nuovo tutta la conversazione precedente al modello, con i risultati degli strumenti e le righe di dati.",
+        "newChat": "Nuova chat",
         "stopped": "Interrotto",
         "you": "Tu",
         "assistant": "Assistente",
@@ -53,6 +59,21 @@
         "deny": "Nega",
         "approved": "Approvato",
         "denied": "Negato"
+    },
+    "history": {
+        "title": "Cronologia chat",
+        "tabHistory": "Cronologia",
+        "tabArchive": "Archivio",
+        "open": "Apri",
+        "archive": "Archivia",
+        "restore": "Ripristina",
+        "export": "Esporta",
+        "delete": "Elimina",
+        "deleteTitle": "Elimina chat",
+        "deleteMessage": "Eliminare \"{title}\"? Non si può annullare.",
+        "empty": "Ancora nessuna chat.",
+        "archiveEmpty": "Nessuna chat archiviata.",
+        "unavailable": "Questo browser non può salvare le chat. La chat funziona finché non chiudi la scheda."
     },
     "settings": {
         "info": "Maggiori informazioni",

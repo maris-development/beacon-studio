@@ -12,7 +12,7 @@ import { queryBlocks, setActiveBlockId } from "@/stores/query-blocks";
 import { snapshotNode } from "@/stores/stored-query";
 import { MetadataCache } from "../../core/metadata-cache";
 import { ToolError } from "../../core/tool-contract";
-import { SQL_BLOCK_ERROR } from "../../core/tool-errors";
+import { NODE_GONE_ERROR, SQL_BLOCK_ERROR } from "../../core/tool-errors";
 import { viewTools } from "../../core/tools/views";
 import { chartWithColumns } from "../view-state";
 import { activePageId, studioBuilder, studioHost } from "../studio-host";
@@ -343,6 +343,125 @@ describe("studioBuilder", () => {
         expect(queryBlocks.all()).toHaveLength(count);
         expect(workspace.activeBlockId).toBe(block.id);
         expect(JSON.stringify(workspace.activeBlock?.draft)).toBe(draft);
+    });
+
+    describe("targetBlock", () => {
+        const IHM = { name: "IHM", url: "https://ihm.test" };
+
+        async function tableBlockOn(table: string) {
+            const block = await studioBuilder.tableBlock(null, null);
+            return studioBuilder.pickTable(block.id, table);
+        }
+
+        it("makes the block of the chat active again", async () => {
+            addStudioNode();
+            attach();
+            const chatBlock = await tableBlockOn("t");
+            workspace.addBlock();
+            const count = queryBlocks.all().length;
+
+            const block = await studioBuilder.targetBlock({
+                blockId: chatBlock.id,
+                node: IHM,
+                mode: "builder",
+                table: "t"
+            });
+
+            expect(block.id).toBe(chatBlock.id);
+            expect(workspace.activeBlockId).toBe(chatBlock.id);
+            expect(queryBlocks.all()).toHaveLength(count);
+        });
+
+        it("adds a block when the user changed the table", async () => {
+            addStudioNode();
+            attach();
+            const chatBlock = await tableBlockOn("t");
+            studioBuilder.pickTable(chatBlock.id, "u");
+
+            const block = await studioBuilder.targetBlock({
+                blockId: chatBlock.id,
+                node: IHM,
+                mode: "builder",
+                table: "t"
+            });
+
+            expect(block.id).not.toBe(chatBlock.id);
+            expect(block.node).toEqual(IHM);
+            expect(block.draft?.tableName).toBe("t");
+            expect(queryBlocks.find(chatBlock.id)?.draft?.tableName).toBe("u");
+        });
+
+        it("adds a block when the block is gone", async () => {
+            addStudioNode();
+            attach();
+
+            const block = await studioBuilder.targetBlock({
+                blockId: "gone",
+                node: IHM,
+                mode: "builder",
+                table: "t"
+            });
+
+            expect(workspace.activeBlockId).toBe(block.id);
+            expect(block.node).toEqual(IHM);
+            expect(block.draft?.tableName).toBe("t");
+        });
+
+        it("makes a SQL block active again, or adds an empty one", async () => {
+            addStudioNode();
+            attach();
+            const sqlBlock = workspace.addBlock();
+            await workspace.setBlockMode(sqlBlock.id, "sql");
+            await workspace.setBlockNode(sqlBlock.id, getNodes()[0]);
+            workspace.addBlock();
+
+            const same = await studioBuilder.targetBlock({
+                blockId: sqlBlock.id,
+                node: IHM,
+                mode: "sql"
+            });
+            expect(same.id).toBe(sqlBlock.id);
+
+            const added = await studioBuilder.targetBlock({
+                blockId: "gone",
+                node: IHM,
+                mode: "sql"
+            });
+            expect(added.id).not.toBe(sqlBlock.id);
+            expect(added.mode).toBe("sql");
+            expect(added.sql).toBe("");
+            expect(added.node).toEqual(IHM);
+        });
+
+        it("refuses a node that Studio no longer holds", async () => {
+            addStudioNode();
+            attach();
+            const count = queryBlocks.all().length;
+
+            await expect(
+                studioBuilder.targetBlock({
+                    blockId: "gone",
+                    node: { name: "Old", url: "https://old.test" },
+                    mode: "builder",
+                    table: "t"
+                })
+            ).rejects.toThrow(NODE_GONE_ERROR);
+            expect(queryBlocks.all()).toHaveLength(count);
+        });
+
+        it("works only on the workbench", async () => {
+            addStudioNode();
+            attach("map");
+
+            await expect(
+                studioBuilder.targetBlock({
+                    blockId: "gone",
+                    node: IHM,
+                    mode: "builder",
+                    table: "t"
+                })
+            ).rejects.toThrow(PAGE_ERROR);
+        });
     });
 
     it("keeps the node of the SQL block for a new builder block", async () => {

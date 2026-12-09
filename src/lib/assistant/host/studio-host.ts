@@ -24,6 +24,7 @@ import type {
     StudioHost,
     ValueFormat
 } from "../core/host-api";
+import type { ChatTarget } from "../core/chat-target";
 import { ToolError } from "../core/tool-contract";
 import { PREVIEW_LIMIT } from "../core/summarise";
 import {
@@ -219,6 +220,18 @@ function isOtherNode(
     return normalizeUrl(asked.url) !== normalizeUrl(url);
 }
 
+// The user can change the node, the mode or the table of the linked block meanwhile.
+function matchesTarget(workspace: QueryWorkspace, block: StoredQuery, target: ChatTarget): boolean {
+    const url = workspace.nodeFor(block)?.url;
+    if (!url || normalizeUrl(url) !== normalizeUrl(target.node.url)) {
+        return false;
+    }
+    if (queryModeOf(block) !== target.mode) {
+        return false;
+    }
+    return target.mode === "sql" || block.draft?.tableName === target.table;
+}
+
 // A longer run still shows on the page. The model then gets the status "pending".
 const RESULT_WAIT_MS = 120_000;
 
@@ -280,6 +293,28 @@ export const studioBuilder: BuilderHost = {
             await assignBlockNode(workspace, block.id, blockNode);
         } else if (!hasNodeRef(block.node)) {
             await assignBlockNode(workspace, block.id, asked ?? getCurrentNode());
+        }
+        return activeBlockSnapshot(requireWorkspace(), block.id);
+    },
+    async targetBlock(target) {
+        const workspace = requireWorkspace();
+        // Check before addBlock, so a refusal leaves no empty block.
+        const node = findByUrl(target.node.url);
+        if (!node) {
+            throw new ToolError(NODE_GONE_ERROR);
+        }
+        const linked = workspace.blocks.find((block) => block.id === target.blockId);
+        if (linked && matchesTarget(workspace, linked, target)) {
+            workspace.selectBlock(linked.id);
+            return activeBlockSnapshot(workspace, linked.id);
+        }
+        // The block of the user stays as it is.
+        const block = workspace.addBlock();
+        await assignBlockNode(workspace, block.id, node);
+        if (target.mode === "sql") {
+            await workspace.setActiveMode("sql");
+        } else {
+            workspace.pickActiveTable(target.table);
         }
         return activeBlockSnapshot(requireWorkspace(), block.id);
     },

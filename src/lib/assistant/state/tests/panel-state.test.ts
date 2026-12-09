@@ -26,4 +26,11 @@ describe("normalizeWindow", () => {
             view: "settings"
         });
     });
+
+    it("keeps the history view", () => {
+        expect(normalizeWindow({ open: true, view: "history" })).toEqual({
+            open: true,
+            view: "history"
+        });
+    });
 });
