@@ -11,6 +11,7 @@ function promptFor(options: Partial<Parameters<typeof systemPrompt>[0]> = {}): s
         node: NODE,
         page: null,
         block: null,
+        sqlAllowed: true,
         ...options
     });
 }
@@ -33,6 +34,11 @@ describe("systemPrompt", () => {
         const block = makeBlock({ name: "Q2", draft });
         expect(promptFor({ block })).toContain("argo");
         expect(promptFor({ block: makeBlock({ mode: "sql" }) })).toContain("SQL block");
+    });
+
+    it("names the SQL setting when writing SQL is off", () => {
+        expect(promptFor({ page: "chart" })).toContain("set_sql");
+        expect(promptFor({ page: "chart", sqlAllowed: false })).toContain("assistant settings");
     });
 
     it("gives the builder tools only on the workbench", () => {

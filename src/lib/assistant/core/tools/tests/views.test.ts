@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PageId } from "@/app-pages";
-import type { BuilderBlock, BuilderHost, StudioHost, ViewId } from "../../host-api";
+import type { BuilderBlock, BuilderHost, StudioHost, ViewRun } from "../../host-api";
 import { MetadataCache } from "../../metadata-cache";
 import type { ApprovalRequest } from "../../tool-contract";
 import { INCOMPLETE_ERROR } from "../../tool-errors";
@@ -46,10 +46,11 @@ interface Options {
     reason?: string | null;
     // Blocks that block() gives on its 1st, 2nd, ... call. The last one repeats.
     blocks?: (BuilderBlock | null)[];
+    run?: ViewRun;
 }
 
 function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
-    const opened: ViewId[] = [];
+    const opened: PageId[] = [];
     const charts: { blockId: string; columns: unknown }[] = [];
     const cameras: { blockId: string; camera: unknown }[] = [];
     const sequence = options.blocks ?? [block];
@@ -63,6 +64,10 @@ function makeBuilder(block: BuilderBlock | null, options: Options = {}) {
         },
         openView: async (view) => {
             opened.push(view);
+        },
+        showResult: async (view) => {
+            opened.push(view);
+            return options.run ?? { status: "done", rowCount: 12, cellLimit: null };
         },
         setChart: (blockId, columns) => {
             charts.push({ blockId, columns });
@@ -93,6 +98,32 @@ describe("show_view", () => {
         });
         expect(asked).toBe(false);
         expect(opened).toEqual(["map"]);
+        expect(result.body.status).toBe("done");
+        expect(result.body.rowCount).toBe(12);
+    });
+
+    it("gives the error of the node as a tool error", async () => {
+        const { builder } = makeBuilder(makeBlock(), {
+            run: { status: "failed", error: "Column must be in GROUP BY." }
+        });
+        const result = await run(builder);
+        expect(result.ok).toBe(false);
+        expect(result.body.error).toContain("Column must be in GROUP BY.");
+    });
+
+    it("reports the cell limit", async () => {
+        const { builder } = makeBuilder(makeBlock(), {
+            run: { status: "done", rowCount: 2_500_000, cellLimit: 10_000_000 }
+        });
+        const result = await run(builder);
+        expect(result.body.status).toBe("limit_reached");
+        expect(result.body.note).toContain("10000000");
+    });
+
+    it("opens the Data Explorer for the view query, also for an incomplete query", async () => {
+        const { builder, opened } = makeBuilder(makeBlock({ compiled: null }), { page: "chart" });
+        const result = await run(builder, undefined, "query");
+        expect(opened).toEqual(["workbench"]);
         expect(result.body.opened).toBe(true);
     });
 

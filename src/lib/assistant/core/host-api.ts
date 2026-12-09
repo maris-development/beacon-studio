@@ -37,6 +37,13 @@ export interface StudioHost {
 /** A result view of a query. Each is also a page id. */
 export type ViewId = Exclude<PageId, "workbench">;
 
+/** The run of a result page. `pending`: the run did not end in the wait time. */
+export type ViewRun =
+    | { status: "done"; rowCount: number; cellLimit: number | null }
+    | { status: "failed"; error: string }
+    | { status: "stopped" }
+    | { status: "pending" };
+
 export interface ChartColumns {
     x: string;
     y: string;
@@ -82,7 +89,9 @@ export interface BuilderHost {
     /** Runs a preview of the block on its node: 100 rows and 30 seconds at most. Throws `ToolError` on a timeout or a stop. */
     preview(blockId: string, signal: AbortSignal): Promise<PreviewRows>;
     /** Navigates to the view of the active block. */
-    openView(view: ViewId): Promise<void>;
+    openView(page: PageId): Promise<void>;
+    /** Navigates to a result view of the block, and waits for the run of that page. */
+    showResult(view: ViewId, blockId: string, signal: AbortSignal): Promise<ViewRun>;
     /** Sets the plot columns on the chart page. Throws `ToolError` on another page or block. */
     setChart(blockId: string, columns: ChartColumns): void;
     /** Moves the map camera on the map page. Throws `ToolError` on another page or block. */

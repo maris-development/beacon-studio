@@ -55,6 +55,7 @@ export function makeBuilder(overrides: Partial<BuilderHost> = {}): BuilderHost {
         runReason: () => null,
         preview: async () => ({ columns: [], kinds: [], rows: [], truncated: false }),
         openView: async () => {},
+        showResult: async () => ({ status: "done", rowCount: 0, cellLimit: null }),
         setChart: () => {},
         setMapCamera: () => {},
         ...overrides

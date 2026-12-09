@@ -413,8 +413,10 @@ function makeProvider(): Provider | null {
 
 function currentSystemPrompt(): string {
     const locale = resolveLocale(getSettings().language);
-    const ownLanguage = get(assistantConfig).permissions.ownLanguage;
+    const permissions = get(assistantConfig).permissions;
+    const ownLanguage = permissions.ownLanguage;
     return systemPrompt({
+        sqlAllowed: permissions.sql,
         appName: BRAND.name,
         answerLanguage: answerLanguageOf(ownLanguage, locale),
         node: studioHost.node(),

@@ -1,5 +1,5 @@
 import { isNumericDataType, isTemporalDataType } from "@/beacon-api/data-type";
-import type { BuilderBlock, BuilderHost, ChartColumns, ViewId } from "../host-api";
+import type { BuilderBlock, BuilderHost, ChartColumns, ViewId, ViewRun } from "../host-api";
 import type { MetadataCache } from "../metadata-cache";
 import { ToolError, type ToolEntry } from "../tool-contract";
 import {
@@ -63,6 +63,36 @@ async function checkedColumns(
     return columns;
 }
 
+// What the model gets from the run of the result page. A refused query is a tool error.
+function runReport(run: ViewRun): Record<string, unknown> {
+    if (run.status === "failed") {
+        throw new ToolError(
+            `The node refused the query: ${run.error} To fix the query, call show_view with the view query.`
+        );
+    }
+    if (run.status === "stopped") {
+        return { status: "stopped", note: "The run stopped before the end. You get no result." };
+    }
+    if (run.status === "pending") {
+        return {
+            status: "pending",
+            note: "The query still runs on the page. You get no result status."
+        };
+    }
+    if (run.cellLimit !== null) {
+        return {
+            status: "limit_reached",
+            rowCount: run.rowCount,
+            note: `The result reached the cell limit of ${run.cellLimit} cells, so the page shows only part of the rows. Make the result smaller with a filter, fewer columns or an aggregate. The user can also raise "Query cell limit" in the settings.`
+        };
+    }
+    return {
+        status: "done",
+        rowCount: run.rowCount,
+        note: "The page shows the result. You get no rows."
+    };
+}
+
 function inRange(value: unknown, max: number, min = -max): value is number {
     return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
 }
@@ -72,14 +102,26 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
     const showView: ToolEntry = {
         name: "show_view",
         description:
-            "Open the map, table or chart view of the active query. Studio runs the full query on that page, as the Run button does. You get no rows from it. set_chart and set_map_view work only on their own page.",
-        parameters: strictObject({ view: { type: "string", enum: ["map", "table", "chart"] } }),
-        async run(args) {
-            const view = args.view as ViewId;
+            "Open the map, table or chart view of the active query. Studio runs the full query on that page, as the Run button does. You get the row count, a cell limit warning or the error of the node, but no rows. set_chart and set_map_view work only on their own page. The view query opens the Data Explorer, where you can change the query.",
+        parameters: strictObject({
+            view: { type: "string", enum: ["query", "map", "table", "chart"] }
+        }),
+        async run(args, ctx) {
             const page = builder.page();
             if (!page) {
                 throw new ToolError(NO_PAGE_ERROR);
             }
+            if (args.view === "query") {
+                if (page !== "workbench") {
+                    await builder.openView("workbench");
+                }
+                return {
+                    view: "query",
+                    opened: page !== "workbench",
+                    note: "The Data Explorer is open. Change the query, then call show_view to show the result again."
+                };
+            }
+            const view = args.view as ViewId;
             if (page === view) {
                 return { view, opened: false, note: "The view is already open." };
             }
@@ -89,13 +131,8 @@ export function viewTools(builder: BuilderHost, cache: MetadataCache): ToolEntry
             }
             // The checks of the Run button: an incomplete query or a missing filter stops here.
             approvalBasis(builder, block);
-            await builder.openView(view);
-            return {
-                view,
-                opened: true,
-                block: block.name,
-                note: "Studio runs the query on that page. You get no rows from it."
-            };
+            const run = await builder.showResult(view, block.id, ctx.signal);
+            return { view, block: block.name, ...runReport(run) };
         }
     };
     const setChart: ToolEntry = {

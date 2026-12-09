@@ -7,6 +7,7 @@ import { QueryWorkspace } from "@/components/query-builder/QueryWorkspace.svelte
 import { compileDraft, makeEmptyDraft, type QueryDraft } from "@/query/draft";
 import { addNode, getNodes, removeNode, selectNode } from "@/services/beacon-node";
 import { setActivePage, type ActivePage } from "@/stores/active-page.svelte";
+import { queryStore, type DatasetEntry } from "@/stores/query-store.svelte";
 import { queryBlocks, setActiveBlockId } from "@/stores/query-blocks";
 import { snapshotNode } from "@/stores/stored-query";
 import { MetadataCache } from "../../core/metadata-cache";
@@ -153,9 +154,11 @@ describe("studioBuilder", () => {
         expect(studioBuilder.runReason(block.id)).toBeNull();
     });
 
-    it("show_view runs on the map page", async () => {
+    it("show_view gives the run of the result page", async () => {
         await filledOnWorkbench();
         navigation.goto.mockClear();
+        const entry = { rowCount: 5, warnings: ["limit_reached"] } as unknown as DatasetEntry;
+        const nextRun = vi.spyOn(queryStore, "nextRun").mockResolvedValue({ entry });
         const tool = viewTools(studioBuilder, new MetadataCache(studioHost))[0];
         const requests: unknown[] = [];
         const ctx = {
@@ -169,7 +172,8 @@ describe("studioBuilder", () => {
         const result = await tool.run({ view: "table" }, ctx);
         expect(requests).toHaveLength(0);
         expect(navigation.goto).toHaveBeenCalledWith("/visualisations/table-explorer");
-        expect(result).toMatchObject({ view: "table", opened: true });
+        expect(result).toMatchObject({ view: "table", status: "limit_reached", rowCount: 5 });
+        nextRun.mockRestore();
     });
 
     it("setChart calls applyView of the chart page", async () => {

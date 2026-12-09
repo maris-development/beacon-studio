@@ -61,3 +61,21 @@ describe("recordSqlRun telemetry", () => {
         });
     });
 });
+
+describe("nextRun", () => {
+    it("gives the error of the next run of the stored query", async () => {
+        const wait = queryStore.nextRun("block-1", new AbortController().signal);
+        const runs = queryStore.ensure({ sql: "DELETE FROM t" }, NODE, "block-1");
+        await expect(runs).rejects.toThrow();
+        const outcome = await wait;
+        expect(outcome).not.toBeNull();
+        expect(outcome && "error" in outcome).toBe(true);
+    });
+
+    it("gives null when the signal aborts first", async () => {
+        const controller = new AbortController();
+        const wait = queryStore.nextRun("block-2", controller.signal);
+        controller.abort();
+        expect(await wait).toBeNull();
+    });
+});

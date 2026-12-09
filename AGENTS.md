@@ -278,6 +278,7 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
 - `count_rows` is the one exception with no card: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows", 30 s.
 - Every assistant permission is on by default (`DEFAULT_PERMISSIONS`). The user turns one off in the assistant settings.
 - `show_view` has no card. The tool sends no query: the result page runs it, as the Run button does, and the model gets no rows. The checks of Run still apply (`approvalBasis`).
+- `show_view` waits for the run of the page (`queryStore.nextRun`, by block id, 120 s at most). The model gets the row count, the cell limit warning or the error of the node. Every page passes the block id to `ensure()`.
 - After each change to a query that can run, the model calls `show_view` with the table view, and asks nothing first.
 - The approval card always names the row count and the column names as data for the provider. The statistics and rows items follow their permissions (`approvalItems`).
 - The assistant calls use `makeBeaconClient`, so they send the node token. Beacon gives write rights only to the super-user Basic login, never to a bearer token, so these calls can only read.

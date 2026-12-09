@@ -13,6 +13,7 @@ import type { QueryInput } from "@maris-development/beacon-client";
 import { DataType, Type } from "apache-arrow";
 import { runPreview, type PreviewResult } from "@/sql/run";
 import { getActivePage, type ActivePage } from "@/stores/active-page.svelte";
+import { isAbortError, queryCellLimit, queryStore } from "@/stores/query-store.svelte";
 import { getSettings } from "@/stores/settings";
 import { hasNodeRef, queryModeOf, sqlTextOf, type StoredQuery } from "@/stores/stored-query";
 import type {
@@ -21,8 +22,7 @@ import type {
     HostNode,
     PreviewRows,
     StudioHost,
-    ValueFormat,
-    ViewId
+    ValueFormat
 } from "../core/host-api";
 import { ToolError } from "../core/tool-contract";
 import { PREVIEW_LIMIT } from "../core/summarise";
@@ -219,11 +219,15 @@ function isOtherNode(
     return normalizeUrl(asked.url) !== normalizeUrl(url);
 }
 
+// A longer run still shows on the page. The model then gets the status "pending".
+const RESULT_WAIT_MS = 120_000;
+
 const VIEW_PATHS = {
+    workbench: "/queries/workbench",
     map: "/visualisations/map-viewer",
     table: "/visualisations/table-explorer",
     chart: "/visualisations/chart-explorer"
-} as const satisfies Record<ViewId, string>;
+} as const satisfies Record<PageId, string>;
 
 export const studioBuilder: BuilderHost = {
     page() {
@@ -373,6 +377,36 @@ export const studioBuilder: BuilderHost = {
     },
     async openView(view) {
         await goto(resolve(VIEW_PATHS[view]));
+    },
+    async showResult(view, blockId, signal) {
+        const wait = AbortSignal.any([signal, AbortSignal.timeout(RESULT_WAIT_MS)]);
+        // Listen before the navigation: the page can start its run during the goto.
+        const run = queryStore.nextRun(blockId, wait);
+        await goto(resolve(VIEW_PATHS[view]));
+        const outcome = await run;
+        if (outcome === null) {
+            if (signal.aborted) {
+                return { status: "stopped" };
+            }
+            return { status: "pending" };
+        }
+        if ("error" in outcome) {
+            if (isAbortError(outcome.error)) {
+                return { status: "stopped" };
+            }
+            return {
+                status: "failed",
+                error: String(
+                    outcome.error instanceof Error ? outcome.error.message : outcome.error
+                )
+            };
+        }
+        const { entry } = outcome;
+        let cellLimit: number | null = null;
+        if (entry.warnings.includes("limit_reached")) {
+            cellLimit = queryCellLimit();
+        }
+        return { status: "done", rowCount: entry.rowCount, cellLimit };
     },
     setChart(blockId, columns) {
         const { workspace, apply } = viewTarget("chart", blockId);
