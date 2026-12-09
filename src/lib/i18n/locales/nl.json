@@ -580,6 +580,7 @@
         "selectQuery": "Kies hierboven een geldige query om die op de kaart te zien.",
         "toast": {
             "groupFailed": "Kan dataset niet groeperen op lat/lon:",
+            "noCoordinates": "Geen rij in dit resultaat heeft een breedtegraad en een lengtegraad. De kaart heeft geen punten om te tonen.",
             "pickDataColumn": "Kies de datakolom die je in de kaartviewer wilt tonen. Standaard toont de kaart de eerste (numerieke) datakolom.",
             "noDataColumn": "Deze query heeft geen datakolom om op de kaart te tonen."
         },

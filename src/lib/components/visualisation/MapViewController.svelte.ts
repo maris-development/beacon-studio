@@ -335,9 +335,8 @@ export class MapViewController {
         this.paletteReverse = view?.paletteReverse === true;
         this.rgbTable = getRgbTable(this.palette);
 
-        // The layer of the block before this one painted another column. Clear the
-        // mark, so the next `showDataColumn` builds a new layer.
-        this.renderedColumn = undefined;
+        // The table and the layer belong to the block before this one.
+        this.clearLayer();
 
         this.camera = view?.camera ?? null;
         this.pendingCamera = view?.camera ?? null;
@@ -475,7 +474,7 @@ export class MapViewController {
     /** Remove the current result from the map. */
     clearQueryResult(): void {
         this.entry = null;
-        this.table = null;
+        this.clearLayer();
         this.isLoading = false;
     }
 
@@ -537,7 +536,8 @@ export class MapViewController {
     }
 
     private async prepareTable(keepCamera: boolean): Promise<void> {
-        if (!this.entry) {
+        const entry = this.entry;
+        if (!entry) {
             addToast({ type: "error", key: "table.toast.noData" });
             return;
         }
@@ -549,14 +549,19 @@ export class MapViewController {
             return;
         }
 
+        let table: ApacheArrow.Table;
         try {
-            this.table = await queryStore.mapTable(
-                this.entry,
+            table = await queryStore.mapTable(
+                entry,
                 this.latitudeColumnName,
                 this.longitudeColumnName,
                 groupByDecimals()
             );
         } catch (error) {
+            // A newer run or a block switch owns the map now.
+            if (this.entry !== entry) return;
+            this.clearLayer();
+            this.isLoading = false;
             addToast({
                 type: "error",
                 key: "map.toast.groupFailed",
@@ -565,7 +570,13 @@ export class MapViewController {
             return;
         }
 
+        if (this.entry !== entry) return;
+        this.table = table;
         this.isLoading = false;
+
+        if (table.numRows === 0 && entry.rowCount > 0) {
+            addToast({ type: "warning", key: "map.toast.noCoordinates" });
+        }
 
         // A block with a stored camera keeps it. Only a block with no stored
         // camera gets a map that fits the data.

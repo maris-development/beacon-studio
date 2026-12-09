@@ -576,6 +576,10 @@ class QueryStore {
             groupByDecimals
         );
         this.mapTableCache.set(memoKey, promise);
+        // A failed build must not stay cached, so a later call tries again.
+        promise.catch(() => {
+            if (this.mapTableCache.get(memoKey) === promise) this.mapTableCache.delete(memoKey);
+        });
         return promise;
     }
 
