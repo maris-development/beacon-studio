@@ -275,7 +275,8 @@ Spec: `docs/plans/beacon-assistant.md`, section 5.11.
 - Every query that a tool sends waits for an approval card (`ToolContext.approve`). A Stop denies a waiting card.
   - `preview_query`: the active block on its node, max 100 rows and 30 s. A SQL block goes through `readOnlyPreview`, which reads up to 500 rows; the tool cuts to 100.
   - `get_column_values`: two statements through `StudioHost.runSql` (`readOnlyPreview`, `requireFilter: false`, 30 s), after one approval. It exists only with the permission "statistics", on every page.
-- `count_rows` is the one exception with no card: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows" (off by default), 30 s.
+- `count_rows` is the one exception with no card: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows", 30 s.
+- Every assistant permission is on by default (`DEFAULT_PERMISSIONS`). The user turns one off in the assistant settings.
 - `show_view` has no card. The tool sends no query: the result page runs it, as the Run button does, and the model gets no rows. The checks of Run still apply (`approvalBasis`).
 - After each change to a query that can run, the model calls `show_view` with the table view, and asks nothing first.
 - The approval card always names the row count and the column names as data for the provider. The statistics and rows items follow their permissions (`approvalItems`).

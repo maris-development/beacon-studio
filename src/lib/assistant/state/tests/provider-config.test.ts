@@ -37,10 +37,10 @@ describe("normalizeConfig", () => {
         expect(normalizeConfig({ preset: "nope" }).preset).toBe(DEFAULT_CONFIG.preset);
     });
 
-    it("keeps count off by default", () => {
-        expect(DEFAULT_PERMISSIONS.count).toBe(false);
-        expect(normalizeConfig({}).permissions.count).toBe(false);
-        expect(normalizeConfig({ permissions: { count: "yes" } }).permissions.count).toBe(false);
+    it("turns every permission on by default", () => {
+        expect(normalizeConfig({}).permissions).toEqual(DEFAULT_PERMISSIONS);
+        expect(Object.values(DEFAULT_PERMISSIONS).every(Boolean)).toBe(true);
+        expect(normalizeConfig({ permissions: { count: "yes" } }).permissions.count).toBe(true);
     });
 
     it("reads a stored count permission", () => {

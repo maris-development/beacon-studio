@@ -21,11 +21,11 @@ export type { AssistantPermissions };
 // The order is the order of the checkboxes in the settings.
 export const DEFAULT_PERMISSIONS: AssistantPermissions = {
     descriptions: true,
-    statistics: false,
-    rows: false,
-    sql: false,
-    count: false,
-    ownLanguage: false
+    statistics: true,
+    rows: true,
+    sql: true,
+    count: true,
+    ownLanguage: true
 };
 
 export interface AssistantConfig {
