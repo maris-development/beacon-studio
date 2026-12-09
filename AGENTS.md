@@ -237,7 +237,7 @@ A project changes the look through one folder, `src/brands/<name>/`. Guide: `src
 - A SQL block has no map area filter: the area writes into `compiled.filters`. `MapDrawTools` gets `lockedReason`, and `updateActiveSpatialFilter` ignores a SQL block.
 
 ## Assistant (Experimental)
-Spec: `docs/plans/beacon-assistant.md`, section 5.11.
+This section and the code hold the current rules. The first spec and its milestone plans are archived (`docs/archive/beacon-assistant/`). They are history only: do not compare the code with them.
 
 - All code, styles, strings and tests live in `src/lib/assistant/`. Studio never imports it, except `src/routes/+layout.svelte`, which imports only its `index.ts`.
 - Only a build with `STUDIO_ASSISTANT=on` holds the assistant (`ASSISTANT_BUILD_ENABLED`). The layout imports it lazily behind that constant, so a build without the flag has no assistant code.
