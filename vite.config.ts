@@ -74,7 +74,7 @@ function assistantFlag() {
 
 const ASSISTANT_PROXY_PATH = "/dev-proxy/assistant";
 
-// Dev server only. Forwards to an OpenAI-compatible host that sends no CORS headers.
+// Dev and preview server only. Forwards to an OpenAI-compatible host that sends no CORS headers.
 function assistantProxy(): Record<string, ProxyOptions> {
     const upstream = (process.env.STUDIO_ASSISTANT_PROXY ?? "").trim();
     if (!envFlag("STUDIO_ASSISTANT") || upstream === "") return {};
@@ -133,6 +133,9 @@ export default defineConfig({
         target: "esnext"
     },
     server: {
+        proxy: assistantProxy()
+    },
+    preview: {
         proxy: assistantProxy()
     },
     css: {
