@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as ApacheArrow from "apache-arrow";
 import type { BeaconNode } from "@/beacon-api/types";
 import { track } from "@/telemetry";
-import { queryStore } from "../query-store.svelte";
+import { getArrowWorker } from "@/workers/ArrowProcessingWorkerManager";
+import { queryStore, type DatasetEntry } from "../query-store.svelte";
 
 vi.mock("@/telemetry", () => ({
     track: vi.fn(),
@@ -77,5 +79,36 @@ describe("nextRun", () => {
         const wait = queryStore.nextRun("block-2", controller.signal);
         controller.abort();
         expect(await wait).toBeNull();
+    });
+});
+
+describe("mapTable", () => {
+    const table = new ApacheArrow.Table({
+        lat: ApacheArrow.vectorFromArray([1], new ApacheArrow.Float64()),
+        lon: ApacheArrow.vectorFromArray([2], new ApacheArrow.Float64())
+    });
+    const entryOf = (key: string) => ({ key, table, rowCount: 1 }) as unknown as DatasetEntry;
+
+    it("builds again after a failed build", async () => {
+        const buildMapPointTable = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("boom"))
+            .mockResolvedValueOnce(table);
+        vi.mocked(getArrowWorker).mockReturnValue({ buildMapPointTable } as never);
+        const entry = entryOf("failed-once");
+
+        await expect(queryStore.mapTable(entry, "lat", "lon", 3)).rejects.toThrow("boom");
+        await expect(queryStore.mapTable(entry, "lat", "lon", 3)).resolves.toBe(table);
+        expect(buildMapPointTable).toHaveBeenCalledTimes(2);
+    });
+
+    it("reuses a built table", async () => {
+        const buildMapPointTable = vi.fn().mockResolvedValue(table);
+        vi.mocked(getArrowWorker).mockReturnValue({ buildMapPointTable } as never);
+        const entry = entryOf("built");
+
+        await queryStore.mapTable(entry, "lat", "lon", 3);
+        await queryStore.mapTable(entry, "lat", "lon", 3);
+        expect(buildMapPointTable).toHaveBeenCalledTimes(1);
     });
 });

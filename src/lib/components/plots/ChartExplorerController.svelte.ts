@@ -35,8 +35,6 @@ import {
     nextPlotName,
     normaliseChartView,
     pruneMissingColumns,
-    usesXColumn,
-    usesYColumn,
     basemapLayerOf,
     usesZColumn,
     type ChartViewState,
@@ -44,6 +42,7 @@ import {
 } from "@/plots/plot-config";
 import {
     buildPlotSeries,
+    fillEmptyAxes,
     formatSeriesCaption,
     groupableColumns,
     isMapPlot,
@@ -800,17 +799,19 @@ export class ChartExplorerController {
         const names = available.map((column) => column.name);
         const groupNames = untrack(() => this.groupColumns).map((column) => column.name);
 
-        let next = pruneMissingColumns(plot, names, groupNames);
-
-        if (!next.x.column && usesXColumn(next.type)) {
-            next = { ...next, x: { ...next.x, column: names[0] } };
-        }
-
-        if (!next.y.column && usesYColumn(next.type)) {
-            next = { ...next, y: { ...next.y, column: names[1] ?? names[0] } };
-        }
+        const next = this.fillAxes(pruneMissingColumns(plot, names, groupNames));
 
         if (next !== plot) this.updatePlot(next);
+    }
+
+    /** Fill the empty axes of a plot. A scatter plot takes the coordinate pair, so it opens as a map. */
+    fillAxes(plot: PlotConfig): PlotConfig {
+        const names = untrack(() => this.columns).map((column) => column.name);
+        return fillEmptyAxes(
+            plot,
+            names,
+            untrack(() => this.coordinateColumns)
+        );
     }
 
     // ------------------------------------------------------- the list of plots
