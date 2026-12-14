@@ -7,9 +7,11 @@ const VIEWS: readonly AssistantView[] = ["chat", "settings", "history"];
 export interface AssistantWindowState {
     open: boolean;
     view: AssistantView;
+    // The connection help opens by itself on the first open only.
+    helpSeen: boolean;
 }
 
-const DEFAULT_WINDOW: AssistantWindowState = { open: false, view: "chat" };
+const DEFAULT_WINDOW: AssistantWindowState = { open: false, view: "chat", helpSeen: false };
 const STORAGE_KEY = "beacon-studio.assistant-window";
 
 export function normalizeWindow(raw: unknown): AssistantWindowState {
@@ -24,6 +26,9 @@ export function normalizeWindow(raw: unknown): AssistantWindowState {
     const view = VIEWS.find((item) => item === record.view);
     if (view) {
         result.view = view;
+    }
+    if (typeof record.helpSeen === "boolean") {
+        result.helpSeen = record.helpSeen;
     }
     return result;
 }

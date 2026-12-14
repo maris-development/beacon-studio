@@ -5,6 +5,7 @@
     import BotIcon from "@lucide/svelte/icons/bot";
     import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
     import DownloadIcon from "@lucide/svelte/icons/download";
+    import CircleHelpIcon from "@lucide/svelte/icons/circle-help";
     import HistoryIcon from "@lucide/svelte/icons/history";
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import SquarePenIcon from "@lucide/svelte/icons/square-pen";
@@ -19,20 +20,28 @@
     import { assistantWindow } from "../state/panel-state";
     import AssistantSettings from "./AssistantSettings.svelte";
     import ChatView from "./ChatView.svelte";
+    import ConnectionHelp from "./ConnectionHelp.svelte";
     import HistoryView from "./HistoryView.svelte";
 
     let launcher: HTMLButtonElement | null = $state(null);
 
     let panel: HTMLDivElement | null = $state(null);
 
+    let helpOpen = $state(false);
+
     async function openWindow() {
         let view = get(assistantWindow).view;
         if (get(assistantConfig).model.trim() === "") {
             view = "settings";
         }
-        assistantWindow.set({ open: true, view });
+        const firstOpen = !get(assistantWindow).helpSeen;
+        assistantWindow.update((state) => ({ ...state, open: true, view, helpSeen: true }));
         await tick();
-        focusChat(true);
+        if (firstOpen) {
+            helpOpen = true;
+        } else {
+            focusChat(true);
+        }
     }
 
     // The window owns the focus of the chat field.
@@ -164,6 +173,15 @@
                     <Button
                         variant="ghost"
                         size="icon"
+                        title={$assistantT("window.help")}
+                        aria-label={$assistantT("window.help")}
+                        onclick={() => (helpOpen = true)}
+                    >
+                        <CircleHelpIcon size={16} />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
                         title={$assistantT("window.settings")}
                         aria-label={$assistantT("window.settings")}
                         onclick={() => setView("settings")}
@@ -194,7 +212,7 @@
                 {#if $assistantWindow.view === "chat"}
                     <ChatView />
                 {:else if $assistantWindow.view === "settings"}
-                    <AssistantSettings {onConnected} />
+                    <AssistantSettings {onConnected} onHelp={() => (helpOpen = true)} />
                 {:else}
                     <HistoryView onOpened={back} />
                 {/if}
@@ -217,6 +235,8 @@
         </button>
     {/if}
 </div>
+
+<ConnectionHelp bind:open={helpOpen} />
 
 <style lang="scss">
     $width: 400px;

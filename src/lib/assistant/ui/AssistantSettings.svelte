@@ -11,7 +11,7 @@
     import PermissionList from "./PermissionList.svelte";
     import TokenField from "./TokenField.svelte";
 
-    let { onConnected }: { onConnected: () => void } = $props();
+    let { onConnected, onHelp }: { onConnected: () => void; onHelp: () => void } = $props();
 
     const CHECK_MARKS = {
         true: { glyph: "✓", cls: "ok" },
@@ -122,6 +122,11 @@
                     </p>
                     {#if report.problem === "network"}
                         <p class="note">{corsLine}</p>
+                        <div class="row">
+                            <Button variant="link" size="sm" onclick={onHelp}>
+                                {$assistantT("settings.test.help")}
+                            </Button>
+                        </div>
                     {/if}
                 {/if}
             {/if}

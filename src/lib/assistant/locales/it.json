@@ -8,7 +8,63 @@
         "back": "Torna alla conversazione",
         "noModel": "Nessun modello impostato",
         "history": "Cronologia chat",
-        "export": "Esporta questa chat"
+        "export": "Esporta questa chat",
+        "help": "Come collegare un modello"
+    },
+    "help": {
+        "title": "Collegare un modello",
+        "intro": {
+            "own": "L'assistente usa il tuo modello. Studio non include alcun modello e non paga alcun modello. Scegli tu un server di modelli e fornisci il token del tuo account se il server lo richiede. Questo browser invia i tuoi messaggi, e i dati che permetti, direttamente a quel server.",
+            "cors": "Un browser invia una richiesta a un altro server solo se quel server lo permette. Questa regola si chiama CORS. Scegli la configurazione adatta al tuo server di modelli."
+        },
+        "os": {
+            "windows": "Windows",
+            "mac": "macOS"
+        },
+        "local": {
+            "tab": "Modello locale",
+            "level": "Facile",
+            "summary": "Esegui il modello sul tuo computer con Ollama o LM Studio. I tuoi dati restano sul tuo computer e non serve un token. Il computer deve avere memoria sufficiente per il modello.",
+            "install": "Installa Ollama da ollama.com. Scarica un modello che sa chiamare strumenti, per esempio con il comando: ollama pull qwen3",
+            "origins": "Ollama accetta richieste solo da localhost. Permetti questo Studio con la variabile OLLAMA_ORIGINS. Se Studio gira su localhost, salta questo passo.",
+            "windowsSettings": "Windows senza terminale: cerca \"variabili d'ambiente\" nel menu Start. Apri \"Modifica le variabili d'ambiente relative all'account\" e aggiungi OLLAMA_ORIGINS con il valore qui sopra.",
+            "macRestart": "macOS dimentica questa variabile quando il Mac si riavvia. Ripeti questo passo dopo ogni riavvio.",
+            "restart": "Chiudi Ollama e avvialo di nuovo.",
+            "expose": "L'impostazione di Ollama \"Expose Ollama to the network\" non permette Studio. Permette solo a ogni dispositivo della tua rete di usare il tuo Ollama, senza password.",
+            "network": "Ollama su un altro computer della tua rete: imposta OLLAMA_ORIGINS su quel computer. Usa il suo indirizzo nell'URL di base, per esempio http://192.168.1.20:11434/v1.",
+            "networkHttps": "Questo Studio usa HTTPS, quindi il browser blocca un semplice indirizzo HTTP su un altro computer. Usa il proxy locale con l'indirizzo di quell'Ollama, oppure esegui Ollama sul tuo computer.",
+            "connect": "Nelle impostazioni dell'assistente, scegli il provider Ollama. L'URL di base è:",
+            "lmstudio": "LM Studio: apri la scheda Developer, avvia il server e attiva \"Enable CORS\". Poi scegli il provider LM Studio.",
+            "permission": "Il browser può chiedere l'accesso ai dispositivi della tua rete locale. Consentilo, altrimenti Studio non raggiunge il server sul tuo computer."
+        },
+        "cors": {
+            "tab": "Server con CORS",
+            "level": "Per amministratori di server",
+            "summary": "Usa un server di modelli su internet. L'amministratore di quel server deve permettere le richieste da questo Studio. Alcuni provider, come OpenRouter, lo fanno già.",
+            "headers": "Fai inviare al server queste intestazioni in ogni risposta:",
+            "preflight": "Fai rispondere il server a una richiesta OPTIONS con lo stato 204 e le stesse intestazioni. Il browser invia questa richiesta prima di ogni POST.",
+            "connect": "Nelle impostazioni dell'assistente, scegli il provider Personalizzato. Inserisci l'URL di base del server, che di solito finisce con /v1. Salva il tuo token.",
+            "openrouter": "OpenRouter: scegli il provider OpenRouter e salva la tua chiave API di OpenRouter come token. Non serve altro."
+        },
+        "proxy": {
+            "tab": "Proxy locale",
+            "level": "Avanzato",
+            "summary": "Usa un server di modelli che non permette CORS. Caddy, un piccolo server web gratuito, gira sul tuo computer. Inoltra le richieste al server di modelli e aggiunge le intestazioni CORS.",
+            "install": "Installa Caddy:",
+            "installOther": "Oppure scarica Caddy da caddyserver.com.",
+            "server": "Indirizzo del tuo server di modelli",
+            "serverPlaceholder": "https://api.example.org/v1",
+            "serverInvalid": "Inserisci un indirizzo http o https valido.",
+            "file": "Scarica il Caddyfile. Permette questo Studio e inoltra ogni richiesta al tuo server di modelli.",
+            "download": "Scarica il Caddyfile",
+            "showFile": "Mostra il file",
+            "start": "Apri un terminale nella cartella del Caddyfile, di solito Download, e avvia Caddy:",
+            "connect": "Nelle impostazioni dell'assistente, scegli il provider Personalizzato e usa questo URL di base:",
+            "use": "Usa questo URL di base",
+            "used": "L'assistente usa ora questo URL di base.",
+            "token": "Salva il token del tuo server di modelli nelle impostazioni dell'assistente. Caddy lo inoltra al server di modelli.",
+            "running": "Tieni aperto il terminale mentre usi l'assistente. Chiudi il terminale per fermare il proxy."
+        }
     },
     "chat": {
         "noProvider": "Imposta prima un modello nelle impostazioni dell'assistente.",
@@ -127,7 +183,8 @@
                 "ollama": "Avvia Ollama con la variabile {command}. Poi riavvia Ollama.",
                 "lmstudio": "In LM Studio, apri le impostazioni del server. Attiva \"Enable CORS\".",
                 "custom": "Il server deve permettere richieste da {origin}. Aggiungi questa origine alle sue impostazioni CORS."
-            }
+            },
+            "help": "Come collegare un modello"
         },
         "permissions": {
             "title": "Permessi",
