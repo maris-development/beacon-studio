@@ -187,6 +187,7 @@ A project changes the look through one folder, `src/brands/<name>/`. Guide: `src
 
 ## Chart Basemap
 - Land, sea and the basemap apply only to a map plot (`isMapPlot`: a scatter of the stored coordinate pair, with values that fit the globe). The layer `auto` draws land, so every map plot loads land.
+- Fill an empty plot axis only through `ChartExplorerController.fillAxes` (`fillEmptyAxes` in `plots/plot-data.ts`). A scatter plot takes the coordinate pair, so it opens as a map.
 - The land and the borders load through `world-atlas/*.json?url` and `fetch`, so TypeScript never parses the JSON. Each detail loads one time per tab and stays in memory (`loadOnce`).
 - A draw reads a loaded detail with `readyGeography` and never waits for a fetch.
 - The land, coast and border colours come from `BASEMAP_THEME_COLORS` (`plots/plot-config.ts`), by `resolvedTheme`. A canvas cannot read a CSS variable, so they are hex.

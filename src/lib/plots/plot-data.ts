@@ -25,6 +25,8 @@ import {
     CATEGORY_SLOTS,
     MAX_LINE_GROUPS,
     OTHER_GROUP,
+    usesXColumn,
+    usesYColumn,
     usesZColumn,
     type PlotConfig
 } from "./plot-config";
@@ -194,6 +196,34 @@ export function isMapPlot(
 
     const { xRange, yRange } = series;
     return xRange.min >= -360 && xRange.max <= 360 && yRange.min >= -90 && yRange.max <= 90;
+}
+
+/**
+ * Fill the empty axes of a plot from the number columns of the result. A scatter plot takes the
+ * coordinate pair first, so it opens as a map. Else X takes the first column and Y the second.
+ */
+export function fillEmptyAxes(
+    plot: PlotConfig,
+    columnNames: string[],
+    coordinateColumns: CoordinatePair | null | undefined
+): PlotConfig {
+    if (columnNames.length === 0) return plot;
+
+    let x = columnNames[0];
+    let y = columnNames[1] ?? columnNames[0];
+
+    if (plot.type === "scatter") {
+        const pair = resolveCoordinateColumns(coordinateColumns, columnNames);
+        if (pair) {
+            x = pair.longitude;
+            y = pair.latitude;
+        }
+    }
+
+    let next = plot;
+    if (!next.x.column && usesXColumn(next.type)) next = { ...next, x: { ...next.x, column: x } };
+    if (!next.y.column && usesYColumn(next.type)) next = { ...next, y: { ...next.y, column: y } };
+    return next;
 }
 
 // -- columns -----------------------------------------------------------------

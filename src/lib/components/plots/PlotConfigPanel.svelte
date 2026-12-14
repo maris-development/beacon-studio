@@ -253,27 +253,21 @@
      *
      * A cross section takes its X values from the drawn line, so the column of the
      * X axis has no meaning there. A switch to a type that needs one again fills
-     * it, because the first column is a better start than an empty selector.
+     * it, because a column is a better start than an empty selector. A scatter
+     * plot takes the coordinate pair.
      */
     function setPlotType(type: PlotType) {
         openConfigSection(2, true);
         if (!draft || draft.type === type) return;
         userEdited = true;
 
-        const names = controller.columns;
         let next: PlotConfig = { ...draft, type };
 
         if (!usesXColumn(type)) {
             next = { ...next, x: { ...next.x, column: null } };
-        } else if (!next.x.column) {
-            next = { ...next, x: { ...next.x, column: names[0]?.name ?? null } };
         }
 
-        if (usesYColumn(type) && !next.y.column) {
-            next = { ...next, y: { ...next.y, column: names[1]?.name ?? names[0]?.name ?? null } };
-        }
-
-        draft = next;
+        draft = controller.fillAxes(next);
     }
 
     /** The label over the X column selector. A histogram counts one column. */
