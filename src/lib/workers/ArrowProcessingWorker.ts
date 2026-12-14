@@ -134,6 +134,18 @@ type GetColumnMinMaxResponse = {
     result: { min: number; max: number };
 };
 
+// -- get column text values -------------------------------------------------
+type GetColumnTextValuesRequest = {
+    id: number;
+    action: "getColumnTextValues";
+    payload: { key: string; columnName: string; max: number };
+};
+type GetColumnTextValuesResponse = {
+    id: number;
+    action: "getColumnTextValues";
+    result: { values: string[]; truncated: boolean };
+};
+
 // -- error ------------------------------------------------------------------
 type ErrorResponse = {
     id: number;
@@ -147,6 +159,7 @@ export type WorkerRequest =
     | FindSimilarRowByLatLonRequest
     | OrderTableByColumnRequest
     | GetColumnMinMaxRequest
+    | GetColumnTextValuesRequest
     | BuildMapPointTableRequest
     | CountPointsInRingRequest;
 
@@ -156,6 +169,7 @@ export type WorkerResponse =
     | FindSimilarRowByLatLonResponse
     | OrderTableByColumnResponse
     | GetColumnMinMaxResponse
+    | GetColumnTextValuesResponse
     | BuildMapPointTableResponse
     | CountPointsInRingResponse
     | ErrorResponse;
@@ -209,6 +223,19 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
                         payload.columnName
                     )
                 } satisfies GetColumnMinMaxResponse);
+                break;
+            }
+
+            case "getColumnTextValues": {
+                self.postMessage({
+                    id,
+                    action,
+                    result: ApacheArrowUtils.getColumnTextValues(
+                        getTable(payload.key),
+                        payload.columnName,
+                        payload.max
+                    )
+                } satisfies GetColumnTextValuesResponse);
                 break;
             }
 
