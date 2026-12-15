@@ -20,6 +20,7 @@
  */
 
 import type { BeaconNode, CompiledQuery, NodeRef } from "@/beacon-api/types";
+import type { MapCameraState } from "@/geo/map-camera";
 import type { ChartViewState } from "@/plots/plot-config";
 import type { QueryDraft } from "@/query/draft";
 import { isSqlRunQuery, type RunQuery } from "@/query/run-query";
@@ -38,16 +39,7 @@ export type StoredQueryRole = "block" | "saved" | "history";
 /** How the user writes the query: with the builder, or as SQL text. */
 export type QueryMode = "builder" | "sql";
 
-/**
- * The camera of the map viewer. The values match the MapLibre camera options.
- * `center` is [longitude, latitude].
- */
-export interface MapCameraState {
-    center: [number, number];
-    zoom: number;
-    bearing: number;
-    pitch: number;
-}
+export type { MapCameraState };
 
 /**
  * The display state of the map viewer for one query: the column that the map

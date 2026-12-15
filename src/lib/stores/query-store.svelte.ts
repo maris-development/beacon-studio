@@ -112,6 +112,9 @@ export interface DatasetEntry {
     stats?: RunStats;
 }
 
+/** The end of one {@link QueryStore.ensure} call: the result, or the reason it failed. */
+export type RunOutcome = { entry: DatasetEntry } | { error: unknown };
+
 /** Where one result came from, and how long each step took. */
 export interface RunStats {
     /** `memory` and `opfs` are cache tiers. `network` is a run on the node. */
@@ -148,6 +151,8 @@ class QueryStore {
     private activeRun: { key: string; controller: AbortController } | null = null;
     /** Memoized map display tables (coordinate groups + geometry), keyed by dataset + lat/lon + decimals. */
     private mapTableCache = new Map<string, Promise<ApacheArrow.Table>>();
+    /** The callers of {@link nextRun}, by stored query id. */
+    private runWaiters = new Map<string, ((outcome: RunOutcome | null) => void)[]>();
 
     /**
      * When `false`, caching is bypassed end-to-end: `ensure()` never reads from or
@@ -229,7 +234,61 @@ class QueryStore {
      * history row. That row has no name and no draft. No record points to its
      * result.
      */
-    async ensure(query: RunQuery, node: BeaconNode, storedQueryId?: string): Promise<DatasetEntry> {
+    ensure(query: RunQuery, node: BeaconNode, storedQueryId?: string): Promise<DatasetEntry> {
+        const promise = this.ensureEntry(query, node, storedQueryId);
+        if (storedQueryId !== undefined) {
+            this.notifyRun(storedQueryId, promise);
+        }
+        return promise;
+    }
+
+    /**
+     * Wait for the next {@link ensure} of a stored query, from any caller. Resolves
+     * with `null` when `signal` aborts first.
+     */
+    nextRun(storedQueryId: string, signal: AbortSignal): Promise<RunOutcome | null> {
+        return new Promise((resolve) => {
+            if (signal.aborted) {
+                resolve(null);
+                return;
+            }
+            const waiter = (outcome: RunOutcome | null) => {
+                signal.removeEventListener("abort", onAbort);
+                resolve(outcome);
+            };
+            const onAbort = () => {
+                const rest = (this.runWaiters.get(storedQueryId) ?? []).filter(
+                    (other) => other !== waiter
+                );
+                if (rest.length === 0) this.runWaiters.delete(storedQueryId);
+                else this.runWaiters.set(storedQueryId, rest);
+                waiter(null);
+            };
+            this.runWaiters.set(storedQueryId, [
+                ...(this.runWaiters.get(storedQueryId) ?? []),
+                waiter
+            ]);
+            signal.addEventListener("abort", onAbort);
+        });
+    }
+
+    private notifyRun(storedQueryId: string, promise: Promise<DatasetEntry>): void {
+        const waiters = this.runWaiters.get(storedQueryId);
+        if (!waiters) return;
+        this.runWaiters.delete(storedQueryId);
+        for (const waiter of waiters) {
+            promise.then(
+                (entry) => waiter({ entry }),
+                (error: unknown) => waiter({ error })
+            );
+        }
+    }
+
+    private async ensureEntry(
+        query: RunQuery,
+        node: BeaconNode,
+        storedQueryId?: string
+    ): Promise<DatasetEntry> {
         const key = this.keyFor(query, node);
 
         if (this.cacheEnabled) {

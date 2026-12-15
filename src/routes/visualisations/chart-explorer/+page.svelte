@@ -14,6 +14,7 @@
     import { ChartExplorerController } from "@/components/plots/ChartExplorerController.svelte";
     import { type ChartViewState } from "@/plots/plot-config";
     import { addToast } from "@/stores/toasts";
+    import { setActivePage } from "@/stores/active-page.svelte";
     import { settings } from "@/stores/settings";
     import { t } from "@/i18n";
 
@@ -30,11 +31,27 @@
     );
 
     onMount(() => {
+        const clearPage = setActivePage({
+            page: "chart",
+            workspace,
+            applyView: (blockId, view) => {
+                const block = workspace.blocks.find((b) => b.id === blockId);
+                charts.applyViewState(
+                    blockId,
+                    view as ChartViewState,
+                    block?.draft?.spatialFilter ?? null,
+                    block?.coordinateColumns ?? null
+                );
+            }
+        });
         // A deep-link opens one more block. `?q=` comes from "open in workbench"
         // and brings the saved builder state. `?query=` comes from a share link.
         workspace.openFromUrl(resolveUrlQuery(page.url));
 
-        return () => workspace.destroy();
+        return () => {
+            clearPage();
+            workspace.destroy();
+        };
     });
 
     const queryActions = $derived(getDefaultQueryActions(workspace));

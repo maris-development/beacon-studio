@@ -1,0 +1,222 @@
+{
+    "window": {
+        "open": "Open the assistant",
+        "title": "Assistant",
+        "collapse": "Collapse the assistant",
+        "settings": "Assistant settings",
+        "newChat": "New chat",
+        "back": "Back to the chat",
+        "noModel": "No model set",
+        "history": "Chat history",
+        "export": "Export this chat",
+        "help": "How to connect a model"
+    },
+    "help": {
+        "title": "Connect a model",
+        "intro": {
+            "own": "The assistant uses your own model. Studio includes no model and pays for no model. You choose a model server, and you give the token of your account if the server needs one. This browser sends your messages, and the data that you allow, directly to that server.",
+            "cors": "A browser sends a request to another server only when that server allows it. This rule is CORS. Choose the setup that fits your model server."
+        },
+        "os": {
+            "windows": "Windows",
+            "mac": "macOS"
+        },
+        "local": {
+            "tab": "Local model",
+            "level": "Easy",
+            "summary": "Run the model on your own computer with Ollama or LM Studio. Your data stays on your computer, and you need no token. The computer must have enough memory for the model.",
+            "install": "Install Ollama from ollama.com. Download a model that can call tools, for example with the command: ollama pull qwen3",
+            "origins": "Ollama accepts requests from localhost only. Allow this Studio with the variable OLLAMA_ORIGINS. When Studio runs on localhost, skip this step.",
+            "windowsSettings": "Windows without a terminal: search for \"environment variables\" in the Start menu. Open \"Edit environment variables for your account\" and add OLLAMA_ORIGINS with the value above.",
+            "macRestart": "macOS forgets this variable when the Mac restarts. Do this step again after each restart.",
+            "restart": "Quit Ollama and start it again.",
+            "expose": "The Ollama setting \"Expose Ollama to the network\" does not allow Studio. It only lets every device in your network use your Ollama, without a password.",
+            "network": "Ollama on another computer in your network: set OLLAMA_ORIGINS on that computer. Use its address in the base URL, for example http://192.168.1.20:11434/v1.",
+            "networkHttps": "This Studio uses HTTPS, so the browser blocks a plain HTTP address on another computer. Use the local proxy with the address of that Ollama, or run Ollama on your own computer.",
+            "connect": "In the assistant settings, select the provider Ollama. The base URL is:",
+            "lmstudio": "LM Studio: open the Developer tab, start the server and turn on \"Enable CORS\". Then select the provider LM Studio.",
+            "permission": "The browser can ask for access to the devices on your local network. Allow it, or Studio cannot reach the server on your computer."
+        },
+        "cors": {
+            "tab": "Server with CORS",
+            "level": "For server administrators",
+            "summary": "Use a model server on the internet. The administrator of that server must allow requests from this Studio. Some providers, for example OpenRouter, already allow them.",
+            "headers": "Make the server send these headers in each response:",
+            "preflight": "Make the server answer an OPTIONS request with status 204 and the same headers. The browser sends this request before each POST.",
+            "connect": "In the assistant settings, select the provider Custom. Enter the base URL of the server, which usually ends with /v1. Save your token.",
+            "openrouter": "OpenRouter: select the provider OpenRouter and save your OpenRouter API key as the token. No other setup is necessary."
+        },
+        "proxy": {
+            "tab": "Local proxy",
+            "level": "Advanced",
+            "summary": "Use a model server that does not allow CORS. Caddy, a small free web server, runs on your own computer. It sends the requests to the model server and adds the CORS headers.",
+            "install": "Install Caddy:",
+            "installOther": "Or download Caddy from caddyserver.com.",
+            "server": "Address of your model server",
+            "serverPlaceholder": "https://api.example.org/v1",
+            "serverInvalid": "Enter a valid http or https address.",
+            "file": "Download the Caddyfile. It allows this Studio and sends each request to your model server.",
+            "download": "Download Caddyfile",
+            "showFile": "Show the file",
+            "start": "Open a terminal in the folder with the Caddyfile, usually Downloads, and start Caddy:",
+            "connect": "In the assistant settings, select the provider Custom and use this base URL:",
+            "use": "Use this base URL",
+            "used": "The assistant now uses this base URL.",
+            "token": "Save the token of your model server in the assistant settings. Caddy sends it to the model server.",
+            "running": "Keep the terminal open while you use the assistant. Close the terminal to stop the proxy."
+        }
+    },
+    "chat": {
+        "noProvider": "Set a model in the assistant settings first.",
+        "failed": "The request failed.",
+        "networkError": "Studio cannot reach the model server. Check the base URL. A browser rule (CORS) can also block the request.",
+        "badReply": "The model server sent a reply that Studio cannot read.",
+        "empty": "Ask a question about your data.",
+        "warning": "The Beacon assistant can change your queries and plots. Work on a copy or a new block, and save your own queries and plot settings.",
+        "placeholder": "Type a message",
+        "send": "Send",
+        "stop": "Stop",
+        "readOnlyVersion": "This chat comes from another version of the assistant. You can read it, but you cannot continue it.",
+        "readOnlyArchived": "This chat is archived. Restore it to continue.",
+        "continuedWarning": "This chat continues an earlier conversation. Your next message sends the whole earlier conversation to the model again, with the tool results and data rows.",
+        "newChat": "New chat",
+        "stopped": "Stopped",
+        "you": "You",
+        "assistant": "Assistant",
+        "tool": {
+            "running": "Running {name}",
+            "done": "{name} finished",
+            "failed": "{name} failed",
+            "arguments": "Arguments"
+        },
+        "notice": {
+            "modelLimit": "The assistant stopped after {count} model calls. The answer can be incomplete. Ask again to go on.",
+            "toolLimit": "The assistant stopped after {count} tool calls. The answer can be incomplete. Ask again to go on.",
+            "repeatedErrors": "The assistant stopped after three failed calls of one tool.",
+            "toolCallInText": "This model wrote a tool call as text. It does not call tools reliably. Try another model."
+        }
+    },
+    "approval": {
+        "title": {
+            "preview": "Run a preview of this query?",
+            "columnValues": "Read the values of this column?"
+        },
+        "node": "Node: {node}",
+        "json": "Query JSON",
+        "sends": "{host} gets: {items}.",
+        "item": {
+            "count": "the row count and column names",
+            "statistics": "column min, max and null count",
+            "rows": "up to 20 rows",
+            "columnValues": "the column min, max, null count and its 20 most common values"
+        },
+        "settings": "Change what the model gets",
+        "approve": "Approve",
+        "deny": "Deny",
+        "approved": "Approved",
+        "denied": "Denied"
+    },
+    "history": {
+        "title": "Chat history",
+        "tabHistory": "History",
+        "tabArchive": "Archive",
+        "open": "Open",
+        "archive": "Archive",
+        "restore": "Restore",
+        "export": "Export",
+        "delete": "Delete",
+        "deleteTitle": "Delete chat",
+        "deleteMessage": "Delete \"{title}\"? You cannot undo this.",
+        "empty": "No chats yet.",
+        "archiveEmpty": "No archived chats.",
+        "unavailable": "This browser cannot store chats. The chat works until you close the tab."
+    },
+    "settings": {
+        "info": "More information",
+        "preset": {
+            "label": "Provider",
+            "ollama": "Ollama",
+            "lmstudio": "LM Studio",
+            "openrouter": "OpenRouter",
+            "custom": "Custom"
+        },
+        "baseUrl": {
+            "label": "Base URL",
+            "placeholder": "https://host/v1"
+        },
+        "model": {
+            "label": "Model",
+            "placeholder": "Model id",
+            "load": "Load models",
+            "loading": "Loading models",
+            "pick": "Pick a model",
+            "empty": "The server lists no models.",
+            "failed": "Studio could not load the models. Check the base URL and the token."
+        },
+        "token": {
+            "label": "Token",
+            "placeholder": "Token (optional)",
+            "save": "Save token",
+            "remove": "Remove",
+            "saved": "A token is saved.",
+            "failed": "Studio could not save the token. Check the base URL.",
+            "invalidUrl": "Enter a valid http or https base URL.",
+            "session": "Studio keeps the token in this browser tab. Studio sends it only to {origin}.",
+            "remembered": "Studio keeps the token encrypted in this browser.",
+            "remember": "Remember on this device"
+        },
+        "test": {
+            "button": "Test connection",
+            "running": "Testing",
+            "failed": "The test did not finish.",
+            "reached": "The server answers",
+            "modelFound": "The model exists",
+            "toolsWork": "The model calls tools",
+            "problem": {
+                "network": "Studio cannot reach the server. A browser rule (CORS) can block the request.",
+                "unauthorized": "The server refuses the token.",
+                "notFound": "The server does not know this model or this address.",
+                "server": "The server returned an error.",
+                "noToolCall": "The model did not call the test tool. Choose a model that supports tools."
+            },
+            "cors": {
+                "ollama": "Start Ollama with the variable {command}. Then restart Ollama.",
+                "lmstudio": "In LM Studio, open the server settings. Turn on \"Enable CORS\".",
+                "custom": "The server must allow requests from {origin}. Add this origin to its CORS settings."
+            },
+            "help": "How to connect a model"
+        },
+        "permissions": {
+            "title": "Permissions",
+            "descriptions": {
+                "label": "Send table and column descriptions to the model",
+                "info": "Off: the model gets names and types only."
+            },
+            "statistics": {
+                "label": "Send column statistics (min, max, null count) to the model",
+                "info": "Off: a preview gives the row count and column names only. The model cannot list column values."
+            },
+            "rows": {
+                "label": "Send preview rows to the model (max 20)",
+                "info": "Off: the model gets no row values."
+            },
+            "sql": {
+                "label": "Let the model write SQL in a SQL block",
+                "info": "Off: the model has no tool to set SQL."
+            },
+            "count": {
+                "label": "Let the model count rows",
+                "info": "The model can count the rows of the active query. Studio sends one count query to the node of the block. The model gets only the number."
+            },
+            "ownLanguage": {
+                "label": "Answer in my language ({language})",
+                "info": "Off: the model answers in English.",
+                "hint": "Small models can give worse answers and tool calls in other languages than English."
+            }
+        },
+        "stream": {
+            "label": "Stream replies",
+            "info": "Turn this off for a provider with a broken stream. The reply then arrives in one piece."
+        }
+    }
+}

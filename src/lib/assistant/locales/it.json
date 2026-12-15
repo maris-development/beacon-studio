@@ -1,0 +1,222 @@
+{
+    "window": {
+        "open": "Apri l'assistente",
+        "title": "Assistente",
+        "collapse": "Comprimi l'assistente",
+        "settings": "Impostazioni dell'assistente",
+        "newChat": "Nuova conversazione",
+        "back": "Torna alla conversazione",
+        "noModel": "Nessun modello impostato",
+        "history": "Cronologia chat",
+        "export": "Esporta questa chat",
+        "help": "Come collegare un modello"
+    },
+    "help": {
+        "title": "Collegare un modello",
+        "intro": {
+            "own": "L'assistente usa il tuo modello. Studio non include alcun modello e non paga alcun modello. Scegli tu un server di modelli e fornisci il token del tuo account se il server lo richiede. Questo browser invia i tuoi messaggi, e i dati che permetti, direttamente a quel server.",
+            "cors": "Un browser invia una richiesta a un altro server solo se quel server lo permette. Questa regola si chiama CORS. Scegli la configurazione adatta al tuo server di modelli."
+        },
+        "os": {
+            "windows": "Windows",
+            "mac": "macOS"
+        },
+        "local": {
+            "tab": "Modello locale",
+            "level": "Facile",
+            "summary": "Esegui il modello sul tuo computer con Ollama o LM Studio. I tuoi dati restano sul tuo computer e non serve un token. Il computer deve avere memoria sufficiente per il modello.",
+            "install": "Installa Ollama da ollama.com. Scarica un modello che sa chiamare strumenti, per esempio con il comando: ollama pull qwen3",
+            "origins": "Ollama accetta richieste solo da localhost. Permetti questo Studio con la variabile OLLAMA_ORIGINS. Se Studio gira su localhost, salta questo passo.",
+            "windowsSettings": "Windows senza terminale: cerca \"variabili d'ambiente\" nel menu Start. Apri \"Modifica le variabili d'ambiente relative all'account\" e aggiungi OLLAMA_ORIGINS con il valore qui sopra.",
+            "macRestart": "macOS dimentica questa variabile quando il Mac si riavvia. Ripeti questo passo dopo ogni riavvio.",
+            "restart": "Chiudi Ollama e avvialo di nuovo.",
+            "expose": "L'impostazione di Ollama \"Expose Ollama to the network\" non permette Studio. Permette solo a ogni dispositivo della tua rete di usare il tuo Ollama, senza password.",
+            "network": "Ollama su un altro computer della tua rete: imposta OLLAMA_ORIGINS su quel computer. Usa il suo indirizzo nell'URL di base, per esempio http://192.168.1.20:11434/v1.",
+            "networkHttps": "Questo Studio usa HTTPS, quindi il browser blocca un semplice indirizzo HTTP su un altro computer. Usa il proxy locale con l'indirizzo di quell'Ollama, oppure esegui Ollama sul tuo computer.",
+            "connect": "Nelle impostazioni dell'assistente, scegli il provider Ollama. L'URL di base è:",
+            "lmstudio": "LM Studio: apri la scheda Developer, avvia il server e attiva \"Enable CORS\". Poi scegli il provider LM Studio.",
+            "permission": "Il browser può chiedere l'accesso ai dispositivi della tua rete locale. Consentilo, altrimenti Studio non raggiunge il server sul tuo computer."
+        },
+        "cors": {
+            "tab": "Server con CORS",
+            "level": "Per amministratori di server",
+            "summary": "Usa un server di modelli su internet. L'amministratore di quel server deve permettere le richieste da questo Studio. Alcuni provider, come OpenRouter, lo fanno già.",
+            "headers": "Fai inviare al server queste intestazioni in ogni risposta:",
+            "preflight": "Fai rispondere il server a una richiesta OPTIONS con lo stato 204 e le stesse intestazioni. Il browser invia questa richiesta prima di ogni POST.",
+            "connect": "Nelle impostazioni dell'assistente, scegli il provider Personalizzato. Inserisci l'URL di base del server, che di solito finisce con /v1. Salva il tuo token.",
+            "openrouter": "OpenRouter: scegli il provider OpenRouter e salva la tua chiave API di OpenRouter come token. Non serve altro."
+        },
+        "proxy": {
+            "tab": "Proxy locale",
+            "level": "Avanzato",
+            "summary": "Usa un server di modelli che non permette CORS. Caddy, un piccolo server web gratuito, gira sul tuo computer. Inoltra le richieste al server di modelli e aggiunge le intestazioni CORS.",
+            "install": "Installa Caddy:",
+            "installOther": "Oppure scarica Caddy da caddyserver.com.",
+            "server": "Indirizzo del tuo server di modelli",
+            "serverPlaceholder": "https://api.example.org/v1",
+            "serverInvalid": "Inserisci un indirizzo http o https valido.",
+            "file": "Scarica il Caddyfile. Permette questo Studio e inoltra ogni richiesta al tuo server di modelli.",
+            "download": "Scarica il Caddyfile",
+            "showFile": "Mostra il file",
+            "start": "Apri un terminale nella cartella del Caddyfile, di solito Download, e avvia Caddy:",
+            "connect": "Nelle impostazioni dell'assistente, scegli il provider Personalizzato e usa questo URL di base:",
+            "use": "Usa questo URL di base",
+            "used": "L'assistente usa ora questo URL di base.",
+            "token": "Salva il token del tuo server di modelli nelle impostazioni dell'assistente. Caddy lo inoltra al server di modelli.",
+            "running": "Tieni aperto il terminale mentre usi l'assistente. Chiudi il terminale per fermare il proxy."
+        }
+    },
+    "chat": {
+        "noProvider": "Imposta prima un modello nelle impostazioni dell'assistente.",
+        "failed": "La richiesta non è riuscita.",
+        "networkError": "Studio non riesce a raggiungere il server del modello. Controlla l'URL di base. Anche una regola del browser (CORS) può bloccare la richiesta.",
+        "badReply": "Il server del modello ha inviato una risposta che Studio non riesce a leggere.",
+        "empty": "Fai una domanda sui tuoi dati.",
+        "warning": "L'assistente Beacon può modificare le tue query e i tuoi grafici. Lavora su una copia o su un nuovo blocco, e salva le tue query e le impostazioni dei grafici.",
+        "placeholder": "Scrivi un messaggio",
+        "send": "Invia",
+        "stop": "Interrompi",
+        "readOnlyVersion": "Questa chat proviene da un'altra versione dell'assistente. Puoi leggerla, ma non continuarla.",
+        "readOnlyArchived": "Questa chat è archiviata. Ripristinala per continuare.",
+        "continuedWarning": "Questa chat continua una conversazione precedente. Il tuo prossimo messaggio invia di nuovo tutta la conversazione precedente al modello, con i risultati degli strumenti e le righe di dati.",
+        "newChat": "Nuova chat",
+        "stopped": "Interrotto",
+        "you": "Tu",
+        "assistant": "Assistente",
+        "tool": {
+            "running": "{name} in esecuzione",
+            "done": "{name} completato",
+            "failed": "{name} non riuscito",
+            "arguments": "Argomenti"
+        },
+        "notice": {
+            "modelLimit": "L'assistente si è fermato dopo {count} chiamate al modello. La risposta può essere incompleta. Chiedi di nuovo per continuare.",
+            "toolLimit": "L'assistente si è fermato dopo {count} chiamate agli strumenti. La risposta può essere incompleta. Chiedi di nuovo per continuare.",
+            "repeatedErrors": "L'assistente si è fermato dopo tre chiamate non riuscite di uno strumento.",
+            "toolCallInText": "Questo modello ha scritto una chiamata a uno strumento come testo. Non chiama gli strumenti in modo affidabile. Prova un altro modello."
+        }
+    },
+    "approval": {
+        "title": {
+            "preview": "Eseguire un'anteprima di questa query?",
+            "columnValues": "Leggere i valori di questa colonna?"
+        },
+        "node": "Nodo: {node}",
+        "json": "JSON della query",
+        "sends": "{host} riceve: {items}.",
+        "item": {
+            "count": "il numero di righe e i nomi delle colonne",
+            "statistics": "minimo, massimo e numero di nulli della colonna",
+            "rows": "fino a 20 righe",
+            "columnValues": "minimo, massimo, numero di nulli e i 20 valori più frequenti della colonna"
+        },
+        "settings": "Cambia cosa riceve il modello",
+        "approve": "Approva",
+        "deny": "Nega",
+        "approved": "Approvato",
+        "denied": "Negato"
+    },
+    "history": {
+        "title": "Cronologia chat",
+        "tabHistory": "Cronologia",
+        "tabArchive": "Archivio",
+        "open": "Apri",
+        "archive": "Archivia",
+        "restore": "Ripristina",
+        "export": "Esporta",
+        "delete": "Elimina",
+        "deleteTitle": "Elimina chat",
+        "deleteMessage": "Eliminare \"{title}\"? Non si può annullare.",
+        "empty": "Ancora nessuna chat.",
+        "archiveEmpty": "Nessuna chat archiviata.",
+        "unavailable": "Questo browser non può salvare le chat. La chat funziona finché non chiudi la scheda."
+    },
+    "settings": {
+        "info": "Maggiori informazioni",
+        "preset": {
+            "label": "Provider",
+            "ollama": "Ollama",
+            "lmstudio": "LM Studio",
+            "openrouter": "OpenRouter",
+            "custom": "Personalizzato"
+        },
+        "baseUrl": {
+            "label": "URL di base",
+            "placeholder": "https://host/v1"
+        },
+        "model": {
+            "label": "Modello",
+            "placeholder": "Id del modello",
+            "load": "Carica i modelli",
+            "loading": "Caricamento dei modelli",
+            "pick": "Scegli un modello",
+            "empty": "Il server non elenca modelli.",
+            "failed": "Studio non ha potuto caricare i modelli. Controlla l'URL di base e il token."
+        },
+        "token": {
+            "label": "Token",
+            "placeholder": "Token (facoltativo)",
+            "save": "Salva il token",
+            "remove": "Rimuovi",
+            "saved": "Un token è salvato.",
+            "failed": "Studio non ha potuto salvare il token. Controlla l'URL di base.",
+            "invalidUrl": "Inserisci un URL di base http o https valido.",
+            "session": "Studio tiene il token in questa scheda del browser. Studio lo invia solo a {origin}.",
+            "remembered": "Studio tiene il token cifrato in questo browser.",
+            "remember": "Ricorda su questo dispositivo"
+        },
+        "test": {
+            "button": "Prova la connessione",
+            "running": "Prova in corso",
+            "failed": "La prova non è terminata.",
+            "reached": "Il server risponde",
+            "modelFound": "Il modello esiste",
+            "toolsWork": "Il modello chiama gli strumenti",
+            "problem": {
+                "network": "Studio non raggiunge il server. Una regola del browser (CORS) può bloccare la richiesta.",
+                "unauthorized": "Il server rifiuta il token.",
+                "notFound": "Il server non conosce questo modello o questo indirizzo.",
+                "server": "Il server ha restituito un errore.",
+                "noToolCall": "Il modello non ha chiamato lo strumento di prova. Scegli un modello che supporta gli strumenti."
+            },
+            "cors": {
+                "ollama": "Avvia Ollama con la variabile {command}. Poi riavvia Ollama.",
+                "lmstudio": "In LM Studio, apri le impostazioni del server. Attiva \"Enable CORS\".",
+                "custom": "Il server deve permettere richieste da {origin}. Aggiungi questa origine alle sue impostazioni CORS."
+            },
+            "help": "Come collegare un modello"
+        },
+        "permissions": {
+            "title": "Permessi",
+            "descriptions": {
+                "label": "Invia al modello le descrizioni di tabelle e colonne",
+                "info": "Disattivato: il modello riceve solo nomi e tipi."
+            },
+            "statistics": {
+                "label": "Invia al modello le statistiche delle colonne (min, max, nulli)",
+                "info": "Disattivato: un'anteprima dà solo il numero di righe e i nomi delle colonne. Il modello non può elencare i valori delle colonne."
+            },
+            "rows": {
+                "label": "Invia al modello le righe di anteprima (max 20)",
+                "info": "Disattivato: il modello non riceve valori di riga."
+            },
+            "sql": {
+                "label": "Lascia che il modello scriva SQL in un blocco SQL",
+                "info": "Disattivato: il modello non ha uno strumento per impostare SQL."
+            },
+            "count": {
+                "label": "Lascia che il modello conti le righe",
+                "info": "Il modello può contare le righe della query attiva. Studio invia una query di conteggio al nodo del blocco. Il modello riceve solo il numero."
+            },
+            "ownLanguage": {
+                "label": "Rispondi nella mia lingua ({language})",
+                "info": "Disattivato: il modello risponde in inglese.",
+                "hint": "I modelli piccoli possono dare risposte e chiamate agli strumenti peggiori in lingue diverse dall'inglese."
+            }
+        },
+        "stream": {
+            "label": "Risposte in streaming",
+            "info": "Disattivalo per un provider con uno stream difettoso. La risposta arriva allora in un blocco solo."
+        }
+    }
+}

@@ -1,0 +1,222 @@
+{
+    "window": {
+        "open": "Open de assistent",
+        "title": "Assistent",
+        "collapse": "Assistent inklappen",
+        "settings": "Instellingen van de assistent",
+        "newChat": "Nieuw gesprek",
+        "back": "Terug naar het gesprek",
+        "noModel": "Geen model ingesteld",
+        "history": "Chatgeschiedenis",
+        "export": "Deze chat exporteren",
+        "help": "Een model koppelen"
+    },
+    "help": {
+        "title": "Een model koppelen",
+        "intro": {
+            "own": "De assistent gebruikt je eigen model. Studio bevat geen model en betaalt voor geen model. Je kiest zelf een modelserver, en je geeft het token van je account als de server er een vraagt. Deze browser stuurt je berichten, en de data die je toestaat, rechtstreeks naar die server.",
+            "cors": "Een browser stuurt alleen een verzoek naar een andere server als die server dat toestaat. Deze regel heet CORS. Kies de opzet die bij je modelserver past."
+        },
+        "os": {
+            "windows": "Windows",
+            "mac": "macOS"
+        },
+        "local": {
+            "tab": "Lokaal model",
+            "level": "Eenvoudig",
+            "summary": "Draai het model op je eigen computer met Ollama of LM Studio. Je data blijft op je computer en je hebt geen token nodig. De computer moet genoeg geheugen hebben voor het model.",
+            "install": "Installeer Ollama via ollama.com. Download een model dat tools kan aanroepen, bijvoorbeeld met het commando: ollama pull qwen3",
+            "origins": "Ollama accepteert alleen verzoeken van localhost. Sta deze Studio toe met de variabele OLLAMA_ORIGINS. Draait Studio op localhost, sla deze stap dan over.",
+            "windowsSettings": "Windows zonder terminal: zoek in het Startmenu naar \"omgevingsvariabelen\". Open \"Omgevingsvariabelen voor uw account bewerken\" en voeg OLLAMA_ORIGINS toe met de waarde hierboven.",
+            "macRestart": "macOS vergeet deze variabele als de Mac opnieuw opstart. Herhaal deze stap na elke herstart.",
+            "restart": "Sluit Ollama af en start het opnieuw.",
+            "expose": "De Ollama-instelling \"Expose Ollama to the network\" laat Studio niet toe. Die zorgt er alleen voor dat elk apparaat in je netwerk je Ollama kan gebruiken, zonder wachtwoord.",
+            "network": "Ollama op een andere computer in je netwerk: stel OLLAMA_ORIGINS in op die computer. Gebruik het adres ervan in de basis-URL, bijvoorbeeld http://192.168.1.20:11434/v1.",
+            "networkHttps": "Deze Studio gebruikt HTTPS, dus de browser blokkeert een gewoon HTTP-adres op een andere computer. Gebruik de lokale proxy met het adres van die Ollama, of draai Ollama op je eigen computer.",
+            "connect": "Kies in de instellingen van de assistent de provider Ollama. De basis-URL is:",
+            "lmstudio": "LM Studio: open het tabblad Developer, start de server en zet \"Enable CORS\" aan. Kies daarna de provider LM Studio.",
+            "permission": "De browser kan om toegang tot apparaten in je lokale netwerk vragen. Sta dat toe, anders bereikt Studio de server op je computer niet."
+        },
+        "cors": {
+            "tab": "Server met CORS",
+            "level": "Voor serverbeheerders",
+            "summary": "Gebruik een modelserver op internet. De beheerder van die server moet verzoeken van deze Studio toestaan. Sommige providers, zoals OpenRouter, doen dat al.",
+            "headers": "Laat de server deze headers in elk antwoord sturen:",
+            "preflight": "Laat de server een OPTIONS-verzoek beantwoorden met status 204 en dezelfde headers. De browser stuurt dit verzoek vóór elke POST.",
+            "connect": "Kies in de instellingen van de assistent de provider Eigen. Vul de basis-URL van de server in; die eindigt meestal op /v1. Sla je token op.",
+            "openrouter": "OpenRouter: kies de provider OpenRouter en sla je OpenRouter API-sleutel op als token. Verder is niets nodig."
+        },
+        "proxy": {
+            "tab": "Lokale proxy",
+            "level": "Gevorderd",
+            "summary": "Gebruik een modelserver die geen CORS toestaat. Caddy, een kleine gratis webserver, draait op je eigen computer. Caddy stuurt de verzoeken door naar de modelserver en voegt de CORS-headers toe.",
+            "install": "Installeer Caddy:",
+            "installOther": "Of download Caddy via caddyserver.com.",
+            "server": "Adres van je modelserver",
+            "serverPlaceholder": "https://api.example.org/v1",
+            "serverInvalid": "Vul een geldig http- of https-adres in.",
+            "file": "Download de Caddyfile. Die laat deze Studio toe en stuurt elk verzoek door naar je modelserver.",
+            "download": "Caddyfile downloaden",
+            "showFile": "Bestand tonen",
+            "start": "Open een terminal in de map met de Caddyfile, meestal Downloads, en start Caddy:",
+            "connect": "Kies in de instellingen van de assistent de provider Eigen en gebruik deze basis-URL:",
+            "use": "Deze basis-URL gebruiken",
+            "used": "De assistent gebruikt nu deze basis-URL.",
+            "token": "Sla het token van je modelserver op in de instellingen van de assistent. Caddy stuurt het door naar de modelserver.",
+            "running": "Laat de terminal open zolang je de assistent gebruikt. Sluit de terminal om de proxy te stoppen."
+        }
+    },
+    "chat": {
+        "noProvider": "Stel eerst een model in bij de instellingen van de assistent.",
+        "failed": "Het verzoek is mislukt.",
+        "networkError": "Studio kan de modelserver niet bereiken. Controleer de basis-URL. Een browserregel (CORS) kan het verzoek ook blokkeren.",
+        "badReply": "De modelserver stuurde een antwoord dat Studio niet kan lezen.",
+        "empty": "Stel een vraag over je data.",
+        "warning": "De Beacon-assistent kan je queries en grafieken wijzigen. Werk op een kopie of een nieuw blok en bewaar je eigen queries en grafiekinstellingen.",
+        "placeholder": "Typ een bericht",
+        "send": "Verstuur",
+        "stop": "Stop",
+        "readOnlyVersion": "Deze chat komt van een andere versie van de assistent. Je kunt hem lezen, maar niet voortzetten.",
+        "readOnlyArchived": "Deze chat is gearchiveerd. Zet hem terug om verder te gaan.",
+        "continuedWarning": "Deze chat zet een eerder gesprek voort. Je volgende bericht stuurt het hele eerdere gesprek opnieuw naar het model, met de resultaten van de tools en de datarijen.",
+        "newChat": "Nieuwe chat",
+        "stopped": "Gestopt",
+        "you": "Jij",
+        "assistant": "Assistent",
+        "tool": {
+            "running": "{name} loopt",
+            "done": "{name} is klaar",
+            "failed": "{name} is mislukt",
+            "arguments": "Argumenten"
+        },
+        "notice": {
+            "modelLimit": "De assistent is gestopt na {count} modelaanroepen. Het antwoord kan onvolledig zijn. Vraag het opnieuw om door te gaan.",
+            "toolLimit": "De assistent is gestopt na {count} toolaanroepen. Het antwoord kan onvolledig zijn. Vraag het opnieuw om door te gaan.",
+            "repeatedErrors": "De assistent is gestopt na drie mislukte aanroepen van één tool.",
+            "toolCallInText": "Dit model schreef een toolaanroep als tekst. Het roept tools niet betrouwbaar aan. Probeer een ander model."
+        }
+    },
+    "approval": {
+        "title": {
+            "preview": "Een voorbeeld van deze query uitvoeren?",
+            "columnValues": "De waarden van deze kolom lezen?"
+        },
+        "node": "Node: {node}",
+        "json": "Query-JSON",
+        "sends": "{host} krijgt: {items}.",
+        "item": {
+            "count": "het aantal rijen en de kolomnamen",
+            "statistics": "minimum, maximum en aantal nulls van de kolom",
+            "rows": "maximaal 20 rijen",
+            "columnValues": "het minimum, maximum, het aantal nulls en de 20 meest voorkomende waarden van de kolom"
+        },
+        "settings": "Wijzig wat het model krijgt",
+        "approve": "Goedkeuren",
+        "deny": "Weigeren",
+        "approved": "Goedgekeurd",
+        "denied": "Geweigerd"
+    },
+    "history": {
+        "title": "Chatgeschiedenis",
+        "tabHistory": "Geschiedenis",
+        "tabArchive": "Archief",
+        "open": "Openen",
+        "archive": "Archiveren",
+        "restore": "Terugzetten",
+        "export": "Exporteren",
+        "delete": "Verwijderen",
+        "deleteTitle": "Chat verwijderen",
+        "deleteMessage": "\"{title}\" verwijderen? Dit kun je niet ongedaan maken.",
+        "empty": "Nog geen chats.",
+        "archiveEmpty": "Geen gearchiveerde chats.",
+        "unavailable": "Deze browser kan geen chats opslaan. De chat werkt tot je het tabblad sluit."
+    },
+    "settings": {
+        "info": "Meer informatie",
+        "preset": {
+            "label": "Aanbieder",
+            "ollama": "Ollama",
+            "lmstudio": "LM Studio",
+            "openrouter": "OpenRouter",
+            "custom": "Eigen"
+        },
+        "baseUrl": {
+            "label": "Basis-URL",
+            "placeholder": "https://host/v1"
+        },
+        "model": {
+            "label": "Model",
+            "placeholder": "Model-id",
+            "load": "Modellen laden",
+            "loading": "Modellen laden",
+            "pick": "Kies een model",
+            "empty": "De server geeft geen modellen.",
+            "failed": "Studio kon de modellen niet laden. Controleer de basis-URL en het token."
+        },
+        "token": {
+            "label": "Token",
+            "placeholder": "Token (optioneel)",
+            "save": "Token bewaren",
+            "remove": "Verwijderen",
+            "saved": "Er is een token bewaard.",
+            "failed": "Studio kon het token niet bewaren. Controleer de basis-URL.",
+            "invalidUrl": "Voer een geldige http- of https-basis-URL in.",
+            "session": "Studio bewaart het token in dit browsertabblad. Studio stuurt het alleen naar {origin}.",
+            "remembered": "Studio bewaart het token versleuteld in deze browser.",
+            "remember": "Onthouden op dit apparaat"
+        },
+        "test": {
+            "button": "Verbinding testen",
+            "running": "Bezig met testen",
+            "failed": "De test is niet afgerond.",
+            "reached": "De server antwoordt",
+            "modelFound": "Het model bestaat",
+            "toolsWork": "Het model roept tools aan",
+            "problem": {
+                "network": "Studio bereikt de server niet. Een browserregel (CORS) kan het verzoek blokkeren.",
+                "unauthorized": "De server weigert het token.",
+                "notFound": "De server kent dit model of dit adres niet.",
+                "server": "De server gaf een fout terug.",
+                "noToolCall": "Het model riep de testtool niet aan. Kies een model dat tools ondersteunt."
+            },
+            "cors": {
+                "ollama": "Start Ollama met de variabele {command}. Start Ollama daarna opnieuw.",
+                "lmstudio": "Open in LM Studio de serverinstellingen. Zet \"Enable CORS\" aan.",
+                "custom": "De server moet verzoeken van {origin} toestaan. Voeg deze origin toe aan de CORS-instellingen."
+            },
+            "help": "Een model koppelen"
+        },
+        "permissions": {
+            "title": "Rechten",
+            "descriptions": {
+                "label": "Stuur tabel- en kolombeschrijvingen naar het model",
+                "info": "Uit: het model krijgt alleen namen en types."
+            },
+            "statistics": {
+                "label": "Stuur kolomstatistieken (min, max, aantal lege waarden) naar het model",
+                "info": "Uit: een voorbeeld geeft alleen het aantal rijen en de kolomnamen. Het model kan geen kolomwaarden opvragen."
+            },
+            "rows": {
+                "label": "Stuur voorbeeldrijen naar het model (max 20)",
+                "info": "Uit: het model krijgt geen rijwaarden."
+            },
+            "sql": {
+                "label": "Laat het model SQL schrijven in een SQL-blok",
+                "info": "Uit: het model heeft geen tool om SQL in te stellen."
+            },
+            "count": {
+                "label": "Laat het model rijen tellen",
+                "info": "Het model kan de rijen van de actieve query tellen. Studio stuurt één telquery naar de node van het blok. Het model krijgt alleen het getal."
+            },
+            "ownLanguage": {
+                "label": "Antwoord in mijn taal ({language})",
+                "info": "Uit: het model antwoordt in het Engels.",
+                "hint": "Kleine modellen geven in andere talen dan Engels slechtere antwoorden en toolaanroepen."
+            }
+        },
+        "stream": {
+            "label": "Antwoorden streamen",
+            "info": "Zet dit uit voor een aanbieder met een kapotte stream. Het antwoord komt dan in één keer."
+        }
+    }
+}

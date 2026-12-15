@@ -17,6 +17,7 @@
     import type { StoredQuery } from "@/stores/stored-query";
     import { getDefaultQueryActions } from "@/components/query-builder/QueryActions";
     import { Input } from "@/components/ui/input";
+    import { setActivePage } from "@/stores/active-page.svelte";
     import { settings } from "@/stores/settings";
     import { t } from "@/i18n";
 
@@ -38,11 +39,15 @@
     const workspace = $state(new QueryWorkspace());
 
     onMount(() => {
+        const clearPage = setActivePage({ page: "table", workspace });
         // A deep-link opens one more block. `?q=` comes from "open in workbench"
         // and brings the saved builder state. `?query=` comes from a share link.
         workspace.openFromUrl(resolveUrlQuery(page.url));
 
-        return () => workspace.destroy();
+        return () => {
+            clearPage();
+            workspace.destroy();
+        };
     });
 
     const queryActions = $derived(getDefaultQueryActions(workspace));

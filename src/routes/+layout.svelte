@@ -18,6 +18,7 @@
     import { afterNavigate } from "$app/navigation";
     import { onMount, type Snippet } from "svelte";
     import { BRAND } from "@/brand";
+    import { ASSISTANT_BUILD_ENABLED } from "@/build-info";
     import "../app.scss";
     import "../tailwind.css";
     // Import the brand theme here only and last, so its tokens win in the CSS order.
@@ -34,6 +35,9 @@
     // The sidebar and the page header both read these, so the layout owns them.
     let isMobile = $state(false);
     let collapsed = $state(true);
+
+    // The import only exists in a build with STUDIO_ASSISTANT=on.
+    const assistant = ASSISTANT_BUILD_ENABLED ? import("@/assistant") : null;
 
     // The script runs before any page script, so the first paint has the right language.
     setLanguage(getSettings().language);
@@ -96,6 +100,14 @@
 </svelte:head>
 
 <Toasts />
+
+{#if assistant && $settings.assistantEnabled}
+    {#await assistant then mod}
+        <mod.AssistantWindow />
+    {:catch}
+        <!-- A failed chunk load shows no window. -->
+    {/await}
+{/if}
 
 <div class="app-wrapper">
     <AppSidebar bind:collapsed {isMobile} />

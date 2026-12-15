@@ -236,6 +236,57 @@ A project changes the look through one folder, `src/brands/<name>/`. Guide: `src
 - The map takes the columns of a SQL block from the result schema, so its coordinate pair resolves only after the result.
 - A SQL block has no map area filter: the area writes into `compiled.filters`. `MapDrawTools` gets `lockedReason`, and `updateActiveSpatialFilter` ignores a SQL block.
 
+## Assistant (Experimental)
+This section and the code hold the current rules. The first spec and its milestone plans are archived (`docs/archive/beacon-assistant/`). They are history only: do not compare the code with them.
+
+- All code, styles, strings and tests live in `src/lib/assistant/`. Studio never imports it, except `src/routes/+layout.svelte`, which imports only its `index.ts`.
+- Only a build with `STUDIO_ASSISTANT=on` holds the assistant (`ASSISTANT_BUILD_ENABLED`). The layout imports it lazily behind that constant, so a build without the flag has no assistant code.
+- The default of `assistantEnabled` stays `true` in every build. A default from the flag would store `false` (see `setSetting`), and a later build with the flag would keep the window off.
+- Dev only: `STUDIO_ASSISTANT_PROXY=<https url>` forwards `/dev-proxy/assistant` to a provider that sends no CORS headers.
+- The assistant is a removable part, not an isolated one.
+  - The assistant changes Studio state (workspace, stores, services) only through `host/`.
+  - The assistant reuses shared Studio code: `@/utils`, types, domain modules, `components/ui`. Look for an existing helper before you write one. Put a small helper in `@/utils`, not in a new file.
+- Folders and their imports (ESLint checks them):
+  - `core/`: plain TypeScript. It imports no `host`, `ui`, `state`, service or store. Tests pass a fake `StudioHost` or `BuilderHost`.
+  - `host/`: the only folder that calls Studio services, stores and `QueryWorkspace`.
+  - `state/` and `ui/`: read Studio stores, `stores/toasts` included. They import no service. They write Studio state only through `host/`. ESLint cannot tell a read from a write, so code review checks the writes.
+  - The assistant sends no telemetry. `core/`, `state/` and `ui/` never import `@/telemetry`.
+- Contracts live in named files.
+  - `core/tool-contract.ts` holds the tools.
+  - `core/chat-protocol.ts` holds the provider.
+  - `core/host-api.ts` holds the host.
+  - Do not add a `types.ts` or `models/` folder.
+  - A type that Studio also needs goes into Studio (`app-pages.ts`, `geo/map-camera.ts`).
+- Tool error texts live in `core/tool-errors.ts`. A tool with a permission sets `ToolEntry.permission`, and the tool runner filters the list and checks each call.
+- `pickNode` matches a node URL through `StudioHost.nodeByUrl`, so it uses the URL rule of Studio (`originOf` in `@/utils`).
+- `util/idb-vault.ts` holds the encrypted IndexedDB code for `services/admin-vault.ts` and `assistant/state/token-vault.ts`. Each vault keeps its own database name, version and stores.
+- Seams in Studio: the flag (`vite.config.ts`, `build-info.ts`), the layout mount, the `assistantEnabled` setting, `registerModuleCatalog` in `i18n/index.ts`, `stores/active-page.svelte.ts`, and the boundary rules in `eslint.config.js`. A new seam needs a reason.
+- `stores/active-page.svelte.ts` is neutral. A page calls `setActivePage({ page, workspace })` on mount. The workbench, the map viewer, the table explorer and the chart explorer do that now.
+- The result pages also register `applyView`. `set_chart` and `set_map_view` exist only on their own page. They apply through the page controller, because a write to `block.view` does not reach a mounted page. `show_view` navigates with `goto`, and the result page runs the query.
+- The strings live in `src/lib/assistant/locales/*.json`, under the prefix `assistant.`. `assistant/i18n.ts` adds them with `registerModuleCatalog`.
+- The toolkit and the system prompt are built before each model call (`toolsForPage`, `state/chat.svelte.ts`) from the active page and the permissions.
+- `core/version.ts` holds `ASSISTANT_VERSION`. A stored chat of another version opens read-only. When `core/tests/version.test.ts` fails, raise the version if an old transcript cannot follow the new tools or system prompt, then update `ASSISTANT_FINGERPRINT`.
+- `state/chat-history.ts` stores the chats in IndexedDB `beacon-studio.assistant-chats`, version 1, with two stores: `chats` (full record) and `headers` (list fields only). The lists and the 50-chat rule read only `headers`. Write both in one transaction. Never raise the version: `withVaultDb` then deletes every stored chat.
+- `show_view`, `get_query`, `get_query_sql` and `get_sql` exist on every page that calls `setActivePage`. Builder write tools and `count_rows` exist only on the workbench.
+- `list_nodes` exists on every page, with the metadata tools. These tools and `set_table` take a `node` (`core/tools/nodes.ts`: `pickNode`, `NODE_PARAM`).
+- With no `node`, a tool uses the node of the active block, else the selected node.
+- Only `set_table` (`studioBuilder.tableBlock`) and `targetBlock` (a continued chat, `core/chat-target.ts`) can start a builder block. Both change the table through `QueryWorkspace.pickActiveTable`.
+- A stored chat links to its block through `ChatRecord.target` (block id, node URL, mode, table). `StoredQuery` holds no chat id. The first block tool of a continued chat goes back to that block, or adds a new block when the user changed its node or table.
+- `runLoop` gives each tool call a chat-unique id (`callId`). `send` awaits `restoreToken` (`ChatDeps.prepare`) before it builds the provider.
+- A builder tool writes through `updateActiveDraft`. That call skips the write with no error while the block needs a draft seed, so the tool reads the block again and reports it.
+- `QueryBuilder` follows a table from another writer in an `$effect.pre`. A plain `$effect` runs after the parameter block effects, which then emit the old table with the new columns.
+- The model never calls `queryStore.ensure`, the OPFS cache or the query history. A full run stays with the Run button.
+- Every query that a tool sends waits for an approval card (`ToolContext.approve`). A Stop denies a waiting card.
+  - `preview_query`: the active block on its node, max 100 rows and 30 s. A SQL block goes through `readOnlyPreview`, which reads up to 500 rows; the tool cuts to 100.
+  - `get_column_values`: two statements through `StudioHost.runSql` (`readOnlyPreview`, `requireFilter: false`, 30 s), after one approval. It exists only with the permission "statistics", on every page.
+- `count_rows` is the one exception with no card: one `SELECT COUNT(*)` through `readOnlyPreview`, behind the permission "Let the model count rows", 30 s.
+- Every assistant permission is on by default (`DEFAULT_PERMISSIONS`). The user turns one off in the assistant settings.
+- `show_view` has no card. The tool sends no query: the result page runs it, as the Run button does, and the model gets no rows. The checks of Run still apply (`approvalBasis`).
+- `show_view` waits for the run of the page (`queryStore.nextRun`, by block id, 120 s at most). The model gets the row count, the cell limit warning or the error of the node. Every page passes the block id to `ensure()`.
+- After each change to a query that can run, the model calls `show_view` with the table view, and asks nothing first.
+- The approval card always names the row count and the column names as data for the provider. The statistics and rows items follow their permissions (`approvalItems`).
+- The assistant calls use `makeBeaconClient`, so they send the node token. Beacon gives write rights only to the super-user Basic login, never to a bearer token, so these calls can only read.
+
 ## Persisted Data and Migrations (Important)
 Sort each persisted value into one class. The class decides whether a change needs a migration.
 
