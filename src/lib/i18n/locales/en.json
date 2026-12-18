@@ -589,6 +589,38 @@
             "size": "Point size",
             "sizeValue": "{scale, number}×"
         },
+        "space": {
+            "sun": "Sun",
+            "moon": "Moon",
+            "behindEarth": "{name} (behind the Earth)",
+            "lookAt": "Turn the globe to see the {name}",
+            "moonTitle": "{name}, {kilometres, number} km away. Turn the globe to see it.",
+            "time": "Sun time",
+            "timeOfDay": "{time} UTC",
+            "date": "Date of the Sun and the Moon",
+            "now": "Now",
+            "nowTitle": "Go back to the current time",
+            "play": "Play the day",
+            "pause": "Pause",
+            "stars": "Stars and Milky Way",
+            "bodies": "Sun and Moon",
+            "daylight": "Day and night",
+            "title": "Space",
+            "open": "Space options: stars, Sun, Moon and time",
+            "speed": "Play speed",
+            "speedLabel": {
+                "tenMinutes": "10 min/s",
+                "hour": "1 h/s",
+                "sixHours": "6 h/s",
+                "day": "1 day/s"
+            },
+            "speedTitle": {
+                "tenMinutes": "10 minutes per second",
+                "hour": "1 hour per second",
+                "sixHours": "6 hours per second",
+                "day": "1 day per second: the seasons move"
+            }
+        },
         "needsCoordinates": "The query must select a latitude and a longitude column.",
         "selectQuery": "Select a valid query above to see it on the map.",
         "toast": {

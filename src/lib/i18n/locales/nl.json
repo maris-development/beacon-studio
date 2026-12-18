@@ -589,6 +589,38 @@
             "size": "Grootte van de punten",
             "sizeValue": "{scale, number}×"
         },
+        "space": {
+            "sun": "Zon",
+            "moon": "Maan",
+            "behindEarth": "{name} (achter de aarde)",
+            "lookAt": "Draai de wereldbol naar de {name}",
+            "moonTitle": "{name}, {kilometres, number} km ver. Draai de wereldbol om hem te zien.",
+            "time": "Tijd van de zon",
+            "timeOfDay": "{time} UTC",
+            "date": "Datum van de zon en de maan",
+            "now": "Nu",
+            "nowTitle": "Terug naar de huidige tijd",
+            "play": "Speel de dag af",
+            "pause": "Pauze",
+            "stars": "Sterren en Melkweg",
+            "bodies": "Zon en maan",
+            "daylight": "Dag en nacht",
+            "title": "Ruimte",
+            "open": "Ruimte-opties: sterren, zon, maan en tijd",
+            "speed": "Afspeelsnelheid",
+            "speedLabel": {
+                "tenMinutes": "10 min/s",
+                "hour": "1 u/s",
+                "sixHours": "6 u/s",
+                "day": "1 dag/s"
+            },
+            "speedTitle": {
+                "tenMinutes": "10 minuten per seconde",
+                "hour": "1 uur per seconde",
+                "sixHours": "6 uur per seconde",
+                "day": "1 dag per seconde: de seizoenen bewegen"
+            }
+        },
         "needsCoordinates": "De query moet een breedtegraad- en een lengtegraadkolom bevatten.",
         "selectQuery": "Kies hierboven een geldige query om die op de kaart te zien.",
         "toast": {

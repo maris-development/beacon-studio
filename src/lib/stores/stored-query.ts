@@ -80,6 +80,12 @@ export interface MapViewState {
     opacity?: number;
     /** The size factor of the points. Missing in an old record, which reads as 1. */
     pointScale?: number;
+    /** The stars and the Milky Way behind the globe. Missing in an old record, which reads as true, like the next two. */
+    spaceStars?: boolean;
+    /** The Sun and the Moon, with their markers. */
+    spaceBodies?: boolean;
+    /** The night side and the air over the globe. */
+    daylight?: boolean;
 }
 
 /** The display state of each visualisation page for one query. */

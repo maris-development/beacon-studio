@@ -17,6 +17,9 @@
     import CoordinateColumnsDialog from "@/components/visualisation/CoordinateColumnsDialog.svelte";
     import PointStyleDialog from "@/components/visualisation/PointStyleDialog.svelte";
     import { MapViewController } from "@/components/visualisation/MapViewController.svelte";
+    import SpaceBackdrop from "@/components/visualisation/SpaceBackdrop.svelte";
+    import SpaceMarkers from "@/components/visualisation/SpaceMarkers.svelte";
+    import SpaceDialog from "@/components/visualisation/SpaceDialog.svelte";
     import Button from "@/components/buttons/Button.svelte";
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import type { CoordinatePair, SpatialSelection } from "@/geo/spatial-selection";
@@ -251,7 +254,29 @@
     <div class="view-body">
         <div class="content page-container">
             <div class="map-wrapper">
-                <div bind:this={mapContainer} class="map"></div>
+                {#if map.globe}
+                    <div class="space">
+                        <SpaceBackdrop
+                            view={() => map.spaceView()}
+                            stars={map.spaceStars}
+                            bodies={map.spaceBodies}
+                        />
+                    </div>
+                {/if}
+                <div bind:this={mapContainer} class="map" class:space-behind={map.globe}></div>
+                {#if map.globe && map.daylight}
+                    <div class="space-globe">
+                        <SpaceBackdrop view={() => map.spaceView()} layer="globe" />
+                    </div>
+                {/if}
+                {#if map.globe && map.spaceBodies}
+                    <div class="space-markers">
+                        <SpaceMarkers
+                            view={() => map.spaceView()}
+                            lookAt={(centre) => map.lookAt(centre)}
+                        />
+                    </div>
+                {/if}
 
                 {#if resultQuery}
                     <div class="map-info-wrapper">
@@ -364,6 +389,8 @@
     pair={map.coordinateColumns}
     onApply={applyCoordinateColumns}
 />
+
+<SpaceDialog controller={map} />
 
 <PointStyleDialog
     bind:open={isStyleOpen}
@@ -488,6 +515,28 @@
                 z-index: 4; // Ensure it overlays the map
             }
 
+            // Below the map, with the same corners.
+            .space {
+                z-index: 2;
+                min-height: 0;
+                overflow: hidden;
+                border-radius: 0.5rem;
+            }
+
+            // Over the map: light and shade on the globe. It takes no clicks.
+            .space-globe {
+                z-index: 3;
+                min-height: 0;
+                pointer-events: none;
+            }
+
+            // Above the map, below the map panel. Only the markers take clicks.
+            .space-markers {
+                z-index: 3;
+                min-height: 0;
+                pointer-events: none;
+            }
+
             .map {
                 z-index: 3;
                 height: 100%;
@@ -499,6 +548,11 @@
                     var(--map-space-inner),
                     var(--map-space-outer)
                 );
+
+                // On the globe the space canvas lies under the map and draws this area.
+                &.space-behind {
+                    background: none;
+                }
 
                 // The controller disables the compass on the globe. Its drag must not start either.
                 :global(.maplibregl-ctrl-compass:disabled) {

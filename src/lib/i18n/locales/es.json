@@ -589,6 +589,38 @@
             "size": "Tamaño de los puntos",
             "sizeValue": "{scale, number}×"
         },
+        "space": {
+            "sun": "Sol",
+            "moon": "Luna",
+            "behindEarth": "{name} (detrás de la Tierra)",
+            "lookAt": "Girar el globo para ver: {name}",
+            "moonTitle": "{name}, a {kilometres, number} km. Gira el globo para verla.",
+            "time": "Hora del sol",
+            "timeOfDay": "{time} UTC",
+            "date": "Fecha del sol y de la luna",
+            "now": "Ahora",
+            "nowTitle": "Volver a la hora actual",
+            "play": "Reproducir el día",
+            "pause": "Pausa",
+            "stars": "Estrellas y Vía Láctea",
+            "bodies": "Sol y luna",
+            "daylight": "Día y noche",
+            "title": "Espacio",
+            "open": "Opciones del espacio: estrellas, sol, luna y hora",
+            "speed": "Velocidad",
+            "speedLabel": {
+                "tenMinutes": "10 min/s",
+                "hour": "1 h/s",
+                "sixHours": "6 h/s",
+                "day": "1 día/s"
+            },
+            "speedTitle": {
+                "tenMinutes": "10 minutos por segundo",
+                "hour": "1 hora por segundo",
+                "sixHours": "6 horas por segundo",
+                "day": "1 día por segundo: las estaciones avanzan"
+            }
+        },
         "needsCoordinates": "La consulta debe seleccionar una columna de latitud y una de longitud.",
         "selectQuery": "Selecciona arriba una consulta válida para verla en el mapa.",
         "toast": {
