@@ -116,6 +116,38 @@ describe("keepAppLayers", () => {
     });
 });
 
+describe("keepAppLayers and the sea floor", () => {
+    it("puts the sea floor under the place of the points in the next style", () => {
+        const previous = {
+            version: 8,
+            sources: { "sea-floor-source": { type: "raster-dem", tiles: [] } },
+            layers: [
+                { id: "water", type: "fill", source: "carto" },
+                { id: "sea-floor-shade", type: "hillshade", source: "sea-floor-source" },
+                { id: "boundary", type: "line", source: "carto" }
+            ]
+        } as unknown as StyleSpecification;
+        const next = {
+            version: 8,
+            sources: {},
+            layers: [
+                { id: "water", type: "fill", source: "carto" },
+                { id: "boundary", type: "line", source: "carto" },
+                { id: "label", type: "symbol", source: "carto" }
+            ]
+        } as unknown as StyleSpecification;
+
+        const result = keepAppLayers(previous, next);
+        expect(result.layers.map((layer) => layer.id)).toEqual([
+            "water",
+            "sea-floor-shade",
+            "boundary",
+            "label"
+        ]);
+        expect(Object.keys(result.sources)).toContain("sea-floor-source");
+    });
+});
+
 describe("pointsBeforeLayerId", () => {
     it("gives the first layer above the last base map fill", () => {
         const layers = [
@@ -125,6 +157,16 @@ describe("pointsBeforeLayerId", () => {
             { id: "building", type: "fill" },
             { id: "boundary_country", type: "line" },
             { id: "label", type: "symbol" }
+        ];
+        expect(pointsBeforeLayerId(layers)).toBe("boundary_country");
+    });
+
+    it("keeps the points above the sea floor", () => {
+        const layers = [
+            { id: "water", type: "fill" },
+            { id: "sea-floor-colour", type: "color-relief" },
+            { id: "sea-floor-shade", type: "hillshade" },
+            { id: "boundary_country", type: "line" }
         ];
         expect(pointsBeforeLayerId(layers)).toBe("boundary_country");
     });

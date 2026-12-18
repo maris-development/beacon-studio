@@ -20,6 +20,7 @@
     import SpaceBackdrop from "@/components/visualisation/SpaceBackdrop.svelte";
     import SpaceMarkers from "@/components/visualisation/SpaceMarkers.svelte";
     import SpaceDialog from "@/components/visualisation/SpaceDialog.svelte";
+    import SeaFloorDialog from "@/components/visualisation/SeaFloorDialog.svelte";
     import Button from "@/components/buttons/Button.svelte";
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import type { CoordinatePair, SpatialSelection } from "@/geo/spatial-selection";
@@ -124,6 +125,12 @@
             map.pointScale
         ];
         map.redrawColors();
+    });
+
+    // Show the sea floor when its source or opacity changes. The reads are the dependencies.
+    $effect(() => {
+        void [map.seaFloor, map.seaFloorOpacity];
+        map.applySeaFloor();
     });
 
     $effect(() => {
@@ -391,6 +398,8 @@
 />
 
 <SpaceDialog controller={map} />
+
+<SeaFloorDialog controller={map} />
 
 <PointStyleDialog
     bind:open={isStyleOpen}

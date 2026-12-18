@@ -589,6 +589,24 @@
             "size": "Grootte van de punten",
             "sizeValue": "{scale, number}×"
         },
+        "seaFloor": {
+            "title": "Zeebodem",
+            "open": "Zeebodem: bathymetrie onder de data",
+            "source": "Bron",
+            "opacity": "Dekking",
+            "choice": {
+                "off": "Uit",
+                "terrain": "Wereldwijde hoogte",
+                "gebco": "GEBCO",
+                "emodnet": "EMODnet Bathymetry"
+            },
+            "hint": {
+                "off": "De basiskaart toont zonder zeebodem.",
+                "terrain": "Open hoogtetegels van land en zeebodem, wereldwijd. Reliëfschaduw met dieptekleuren.",
+                "gebco": "Het wereldwijde GEBCO-grid, als gekleurde afbeeldingen van land en zeebodem.",
+                "emodnet": "Bathymetrie met hoge resolutie, alleen van de Europese zeeën. De rest van de wereld blijft leeg."
+            }
+        },
         "space": {
             "sun": "Zon",
             "moon": "Maan",
