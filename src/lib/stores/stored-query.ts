@@ -72,6 +72,14 @@ export interface MapViewState {
     /** Turn the palette around. A depth column often needs this. */
     paletteReverse: boolean;
     camera: MapCameraState | null;
+    /** True for the 3D globe. Missing in an old record, which reads as flat. */
+    globe?: boolean;
+    /** True when the globe turns by itself. Missing in an old record, which reads as false. */
+    rotate?: boolean;
+    /** The opacity of the points, from 0 to 1. Missing in an old record, which reads as 1. */
+    opacity?: number;
+    /** The size factor of the points. Missing in an old record, which reads as 1. */
+    pointScale?: number;
 }
 
 /** The display state of each visualisation page for one query. */

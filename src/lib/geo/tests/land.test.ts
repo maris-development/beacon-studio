@@ -1,9 +1,11 @@
+import type { Topology } from "topojson-specification";
 import { describe, expect, it } from "vitest";
 import {
     isCutEdge,
     landDetailForSpan,
     landMask,
     makeLandRing,
+    topologyToCoastline,
     type Land,
     type LandRing
 } from "../land";
@@ -236,5 +238,86 @@ describe("isCutEdge", () => {
         expect(isCutEdge(170, 0, 180, 10)).toBe(false);
         expect(isCutEdge(0, -89, 10, -89)).toBe(false);
         expect(isCutEdge(0, -90, 0, -80)).toBe(false);
+    });
+});
+
+/** A topology with one land polygon per ring, with no quantization. */
+function landTopology(rings: number[][][]): Topology {
+    return {
+        type: "Topology",
+        arcs: rings,
+        objects: {
+            land: {
+                type: "GeometryCollection",
+                geometries: rings.map((_, index) => ({ type: "Polygon", arcs: [[index]] }))
+            }
+        }
+    } as Topology;
+}
+
+describe("topologyToCoastline", () => {
+    it("keeps a coast away from 180° as one line", () => {
+        const square = [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [0, 10],
+            [0, 0]
+        ];
+        expect(topologyToCoastline(landTopology([square]))).toEqual([square]);
+    });
+
+    it("drops the cut along 180°", () => {
+        const east = [
+            [170, 0],
+            [180, 0],
+            [180, 10],
+            [170, 10],
+            [170, 0]
+        ];
+        expect(topologyToCoastline(landTopology([east]))).toEqual([
+            [
+                [170, 0],
+                [180, 0]
+            ],
+            [
+                [180, 10],
+                [170, 10],
+                [170, 0]
+            ]
+        ]);
+    });
+
+    it("drops the closure along the south pole", () => {
+        const antarctica = [
+            [-180, -80],
+            [0, -70],
+            [180, -80],
+            [180, -90],
+            [-180, -90],
+            [-180, -80]
+        ];
+        expect(topologyToCoastline(landTopology([antarctica]))).toEqual([
+            [
+                [-180, -80],
+                [0, -70],
+                [180, -80]
+            ]
+        ]);
+    });
+
+    it("splits a line that jumps across 180°", () => {
+        const line = [
+            [170, 0],
+            [-170, 5],
+            [-160, 5],
+            [170, 0]
+        ];
+        const lines = topologyToCoastline(landTopology([line]));
+        for (const part of lines) {
+            for (let i = 1; i < part.length; i++) {
+                expect(Math.abs(part[i][0] - part[i - 1][0])).toBeLessThanOrEqual(180);
+            }
+        }
     });
 });

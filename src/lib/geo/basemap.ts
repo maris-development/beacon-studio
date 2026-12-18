@@ -24,8 +24,11 @@ export interface BasemapUrls {
 /** The source of the drawn area. `MapDrawTools` adds it, with its layers. */
 export const SELECTION_PREVIEW_SOURCE = "spatial-selection-preview";
 
+/** The source of the coastline. Its layers share the prefix. */
+export const COASTLINE_SOURCE = "app-coastline";
+
 /** The id prefixes of the sources and layers that the app adds. `td-` is Terra Draw. */
-export const APP_LAYER_PREFIXES = ["td-", "spatial-selection-"] as const;
+export const APP_LAYER_PREFIXES = ["td-", "spatial-selection-", COASTLINE_SOURCE] as const;
 
 /**
  * The base map URLs of the settings. An empty URL gives the default map of that
@@ -50,8 +53,32 @@ function isAppId(id: string): boolean {
 }
 
 /**
+ * The layer that the data points go below: the first layer above the last fill
+ * of the base map. The borders, the roads on top and the labels then stay
+ * visible over the points. Undefined puts the points on top.
+ */
+export function pointsBeforeLayerId(
+    layers: readonly { id: string; type: string }[]
+): string | undefined {
+    let lastFill = -1;
+    layers.forEach((layer, index) => {
+        if (layer.type === "fill" && !isAppId(layer.id)) lastFill = index;
+    });
+    return layers[lastFill + 1]?.id;
+}
+
+/**
+ * The layer that the coastline goes below: the first layer of the draw tools.
+ * The drawn area then stays on top. Undefined puts the coastline on top.
+ */
+export function coastlineBeforeLayerId(layers: readonly { id: string }[]): string | undefined {
+    return layers.find((layer) => isAppId(layer.id) && !layer.id.startsWith(COASTLINE_SOURCE))?.id;
+}
+
+/**
  * A MapLibre `transformStyle`: copy the sources and layers of the app from the
- * previous style to the top of the next one. deck.gl adds its own layers again.
+ * previous style to the top of the next one, and keep the projection. deck.gl
+ * adds its own layers again.
  */
 export function keepAppLayers(
     previous: StyleSpecification | undefined,
@@ -64,11 +91,14 @@ export function keepAppLayers(
         (layer) => isAppId(layer.id) && !next.layers.some((own) => own.id === layer.id)
     );
 
-    return {
+    const result: StyleSpecification = {
         ...next,
         sources: { ...next.sources, ...Object.fromEntries(sources) },
         layers: [...next.layers, ...layers]
     };
+    // The globe of the user outlives a theme switch.
+    if (previous.projection) result.projection = previous.projection;
+    return result;
 }
 
 /**

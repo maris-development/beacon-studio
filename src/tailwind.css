@@ -203,6 +203,12 @@
 
     /* Terra Draw reads this value in code and takes only a hex color. */
     --map-draw: #2563eb;
+    /* The coastline over the map points: a light line on a dark casing, so it shows on every palette. */
+    --map-coastline: #f4f4f5;
+    --map-coastline-casing: #18181b;
+    /* The space around the globe: a radial gradient from the centre to the edge of the map. */
+    --map-space-inner: #e4e4e7;
+    --map-space-outer: #a1a1aa;
 }
 
 /* :root.dark outranks the :root of a brand theme. A brand sets its dark values in its own :root.dark. */
@@ -235,6 +241,9 @@
     --chart-3: oklch(0.769 0.188 70.08);
     --chart-4: oklch(0.627 0.265 303.9);
     --chart-5: oklch(0.645 0.246 16.439);
+
+    --map-space-inner: #1c2335;
+    --map-space-outer: #06070b;
 
     --sidebar: #17171b;
     --sidebar-foreground: #fafafa;

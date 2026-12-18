@@ -6,6 +6,9 @@ import {
     basemapUrlsOf,
     followBasemapTheme,
     keepAppLayers,
+    pointsBeforeLayerId,
+    coastlineBeforeLayerId,
+    COASTLINE_SOURCE,
     SELECTION_PREVIEW_SOURCE,
     type BasemapUrls
 } from "../basemap";
@@ -99,8 +102,62 @@ describe("keepAppLayers", () => {
         expect(ids).not.toContain("roads");
     });
 
+    it("keeps the globe projection of the previous style", () => {
+        const globe = { ...previous, projection: { type: "globe" } } as StyleSpecification;
+        expect(keepAppLayers(globe, next).projection).toEqual({ type: "globe" });
+    });
+
+    it("keeps the projection of the new style when the previous style has none", () => {
+        expect(keepAppLayers(previous, next).projection).toBeUndefined();
+    });
+
     it("returns the new style when there is no previous style", () => {
         expect(keepAppLayers(undefined, next)).toBe(next);
+    });
+});
+
+describe("pointsBeforeLayerId", () => {
+    it("gives the first layer above the last base map fill", () => {
+        const layers = [
+            { id: "background", type: "background" },
+            { id: "water", type: "fill" },
+            { id: "road", type: "line" },
+            { id: "building", type: "fill" },
+            { id: "boundary_country", type: "line" },
+            { id: "label", type: "symbol" }
+        ];
+        expect(pointsBeforeLayerId(layers)).toBe("boundary_country");
+    });
+
+    it("ignores the fill layers of the app", () => {
+        const layers = [
+            { id: "water", type: "fill" },
+            { id: "boundary", type: "line" },
+            { id: "td-polygon", type: "fill" }
+        ];
+        expect(pointsBeforeLayerId(layers)).toBe("boundary");
+    });
+
+    it("gives undefined when the last layer is a fill", () => {
+        expect(pointsBeforeLayerId([{ id: "water", type: "fill" }])).toBeUndefined();
+    });
+});
+
+describe("coastlineBeforeLayerId", () => {
+    it("gives the first draw tool layer", () => {
+        const layers = [
+            { id: "water" },
+            { id: `${COASTLINE_SOURCE}-line` },
+            { id: "td-polygon" },
+            { id: `${SELECTION_PREVIEW_SOURCE}-line` }
+        ];
+        expect(coastlineBeforeLayerId(layers)).toBe("td-polygon");
+    });
+
+    it("gives undefined without draw tool layers", () => {
+        expect(
+            coastlineBeforeLayerId([{ id: "water" }, { id: `${COASTLINE_SOURCE}-line` }])
+        ).toBeUndefined();
     });
 });
 

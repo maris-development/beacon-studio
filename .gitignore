@@ -31,3 +31,4 @@ vite.config.ts.timestamp-*
 # Claude
 CLAUDE.md
 CLAUDE.local.md
+/docs/

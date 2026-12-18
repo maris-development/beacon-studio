@@ -582,10 +582,18 @@
         "coordinatesMissing": "Scegli le colonne di latitudine e longitudine per mostrare le righe sulla mappa.",
         "dataColumn": "Colonna dati",
         "pickCoordinates": "Scegli le colonne di latitudine e longitudine",
+        "opacity": "Opacità dei punti",
+        "pointStyle": {
+            "open": "Cambia lo stile dei punti",
+            "title": "Stile dei punti",
+            "size": "Dimensione dei punti",
+            "sizeValue": "{scale, number}×"
+        },
         "needsCoordinates": "La query deve selezionare una colonna di latitudine e una di longitudine.",
         "selectQuery": "Seleziona sopra una query valida per vederla sulla mappa.",
         "toast": {
             "groupFailed": "Impossibile raggruppare il dataset per lat/lon:",
+            "coastlineFailed": "Impossibile caricare la linea di costa:",
             "noCoordinates": "Nessuna riga di questo risultato ha latitudine e longitudine. La mappa non ha punti da mostrare.",
             "pickDataColumn": "Seleziona la colonna dati da mostrare nel visualizzatore mappa. Per impostazione predefinita, la mappa mostra la prima colonna dati (numerica).",
             "noDataColumn": "Questa query non ha una colonna dati da mostrare sulla mappa.",
@@ -598,7 +606,12 @@
             "resetBearing": "Riporta l'orientamento a nord",
             "zoomIn": "Ingrandisci",
             "zoomOut": "Riduci",
-            "closePopup": "Chiudi popup"
+            "closePopup": "Chiudi popup",
+            "globeEnable": "Mostra come globo 3D",
+            "globeDisable": "Mostra come mappa piana",
+            "rotatePlay": "Ruota il globo",
+            "rotatePause": "Ferma il globo",
+            "resetView": "Riporta la vista sui dati"
         },
         "columns": {
             "title": "Colonne delle coordinate",

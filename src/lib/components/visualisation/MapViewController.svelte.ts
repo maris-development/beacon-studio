@@ -32,13 +32,22 @@ import { isSqlRunQuery, type RunQuery } from "@/query/run-query";
 import { ApacheArrowUtils } from "@/arrow-utils";
 import { getSettings } from "@/stores/settings";
 import { resolvedTheme } from "@/services/theme";
-import { basemapUrl, basemapUrlsOf, followBasemapTheme } from "@/geo/basemap";
+import {
+    basemapUrl,
+    basemapUrlsOf,
+    COASTLINE_SOURCE,
+    coastlineBeforeLayerId,
+    followBasemapTheme,
+    pointsBeforeLayerId
+} from "@/geo/basemap";
+import { loadCoastline, type Coastline, type LandDetail } from "@/geo/land";
 import { get } from "svelte/store";
 import { addToast } from "@/stores/toasts";
 import { describeQuery, track } from "@/telemetry";
 import { Utils } from "@/utils";
 import type { Rendered } from "@/util-types";
 import MapPopupContent from "@/components/MapPopupContent.svelte";
+import MapGlobeControls from "./MapGlobeControls.svelte";
 import {
     DEFAULT_PALETTE_ID,
     DEFAULT_SOLID_PALETTE_ID,
@@ -48,6 +57,13 @@ import {
     paletteIndex
 } from "@/colors/palettes";
 import { resolveCoordinateColumns, type CoordinatePair } from "@/geo/spatial-selection";
+import { cellRadiusMeters, gridSpacing } from "@/geo/grid-spacing";
+import {
+    DEFAULT_OPACITY,
+    DEFAULT_POINT_SCALE,
+    normalisePointScale,
+    pointRadius
+} from "./point-style";
 import { mapLibreLocale } from "@/geo/map-locale";
 import { plottableColumns } from "@/plots/plot-data";
 import type { MapCameraState, MapViewState } from "@/stores/stored-query";
@@ -62,6 +78,23 @@ import type { MapCameraState, MapViewState } from "@/stores/stored-query";
 function groupByDecimals(): number {
     return getSettings().mapGroupByDecimals;
 }
+
+/** The globe turns one time in this many seconds. */
+const SECONDS_PER_TURN = 120;
+/** The globe turns slower from this zoom on. */
+const SLOW_SPIN_ZOOM = 3;
+/** The globe stops at this zoom. A close view that moves is hard to read. */
+const MAX_SPIN_ZOOM = 5;
+
+/** The Natural Earth detail of the coastline: 50 m is about 550 kB, and sharp to a zoom of about 6. */
+const COASTLINE_DETAIL: LandDetail = "50m";
+
+/** The event data of a turn step, so `moveend` can tell it from a move of the user. */
+const SPIN_EVENT = { spin: true };
+/** The free space around the data after a fit, in pixels. */
+const FIT_PADDING = { top: 50, bottom: 50, left: 50, right: 50 };
+/** The MapLibre default maximum pitch. The flat map gets it back after the globe. */
+const FLAT_MAX_PITCH = 60;
 
 /** Drop the float noise from a value that goes into a number field. */
 function roundForDisplay(value: number): number {
@@ -84,6 +117,8 @@ export class MapViewController {
     private stopBasemapTheme: (() => void) | null = null;
     /** The display table: the result grouped by latitude and longitude. */
     private table: ApacheArrow.Table | null = null;
+    /** The radius in meters that covers one grid cell. Null for scattered points. */
+    private gridRadius: number | null = null;
     /** The column that the current deck.gl layer paints. */
     private renderedColumn: string | undefined = undefined;
     /** The result that the colour scale was computed from. */
@@ -107,6 +142,21 @@ export class MapViewController {
      * camera, and does not fit the map to the data.
      */
     private hasRestoredCamera = false;
+
+    /** True when the map shows a 3D globe. deck.gl follows the projection of the map. */
+    globe = $state(false);
+    /** True when the globe turns by itself. It turns only while {@link globe} is true. */
+    rotate = $state(false);
+    /** The opacity of the points, from 0 to 1. A lower value shows the base map under them. */
+    opacity = $state(DEFAULT_OPACITY);
+    /** The size factor of the points. See `pointRadius`. */
+    pointScale = $state(DEFAULT_POINT_SCALE);
+    /** True after the first style load. `setProjection` needs a style. */
+    private styleReady = false;
+    /** True while the user holds the mouse or a finger on the map. The globe then stops. */
+    private userInteracting = false;
+    /** True while {@link resetView} moves the camera. A turn step would cancel that move. */
+    private resetting = false;
 
     /** The raw query result. */
     entry = $state.raw<DatasetEntry | null>(null);
@@ -266,12 +316,40 @@ export class MapViewController {
         });
 
         map.addControl(new NavigationControl());
+        map.addControl(new GlobeControlHost(this));
         this.stopBasemapTheme = followBasemapTheme(map, urls, resolvedTheme);
 
         // Follow the camera, so the page can persist it. `moveend` fires one time
         // at the end of a pan, a zoom or a `fitBounds`, and not on every frame.
-        map.on("moveend", () => this.readCamera(map));
-        // A GlobeControl does not work with the deck.gl overlay.
+        // A turn step is no camera of the user, and would write the block every second.
+        map.on("moveend", (event) => {
+            if (!(event as { spin?: boolean }).spin) this.readCamera(map);
+            this.spin();
+        });
+        map.once("style.load", () => {
+            this.styleReady = true;
+            this.applyProjection();
+            this.spin();
+            void this.showCoastline(map);
+        });
+        // A new base map style has its own layer ids. The points go below its borders again.
+        map.on("style.load", () => {
+            if (this.layer) void this.showDataColumn(true, false);
+        });
+
+        // The globe stops while the user holds it, and turns on after the release.
+        const hold = () => {
+            this.userInteracting = true;
+            this.stopSpin();
+        };
+        const release = () => {
+            this.userInteracting = false;
+            this.spin();
+        };
+        map.on("mousedown", hold);
+        map.on("touchstart", hold);
+        map.on("mouseup", release);
+        map.on("touchend", release);
 
         this.overlay = new MapboxOverlay({
             interleaved: true,
@@ -306,6 +384,7 @@ export class MapViewController {
         this.destroyPopupContent();
         this.map?.remove();
         this.map = null;
+        this.styleReady = false;
         this.overlay = null;
         this.layer = null;
     }
@@ -322,6 +401,13 @@ export class MapViewController {
     setPicking(enabled: boolean): void {
         if (this.pickingEnabled === enabled) return;
         this.pickingEnabled = enabled;
+
+        // A globe that turns moves the shape under the pointer.
+        if (enabled) {
+            this.spin();
+        } else {
+            this.stopSpin();
+        }
 
         if (!this.layer) return;
         this.showDataColumn(true, false);
@@ -352,6 +438,13 @@ export class MapViewController {
         // The table and the layer belong to the block before this one.
         this.clearLayer();
 
+        this.globe = view?.globe === true;
+        this.rotate = view?.rotate === true;
+        this.opacity = view?.opacity ?? DEFAULT_OPACITY;
+        this.pointScale = normalisePointScale(view?.pointScale);
+        this.stopSpin();
+        this.applyProjection();
+
         this.camera = view?.camera ?? null;
         this.pendingCamera = view?.camera ?? null;
         this.hasRestoredCamera = !!view?.camera;
@@ -376,7 +469,11 @@ export class MapViewController {
             colorScaleMax: this.colorScaleMax,
             palette: this.palette,
             paletteReverse: this.paletteReverse,
-            camera: this.camera
+            camera: this.camera,
+            globe: this.globe,
+            rotate: this.rotate,
+            opacity: this.opacity,
+            pointScale: this.pointScale
         };
 
         if (!blockId || blockId !== this.viewBlockId) return null;
@@ -402,7 +499,155 @@ export class MapViewController {
         const camera = this.pendingCamera;
         if (!camera || !this.map) return;
         this.pendingCamera = null;
-        this.map.jumpTo(camera);
+        // A camera from the flat map can hold a tilt. See `lockOrientation`.
+        if (this.globe) {
+            this.map.jumpTo({ ...camera, bearing: 0, pitch: 0 });
+        } else {
+            this.map.jumpTo(camera);
+        }
+    }
+
+    /** Give the map the projection of {@link globe}. Waits for the first style. */
+    private applyProjection(): void {
+        const map = this.map;
+        if (!map || !this.styleReady) return;
+
+        this.lockOrientation(map);
+
+        const type = this.globe ? "globe" : "mercator";
+        if ((map.getProjection()?.type ?? "mercator") === type) return;
+        map.setProjection({ type });
+    }
+
+    /**
+     * The deck.gl globe viewport ignores pitch and bearing, so a tilted or turned
+     * globe would draw the points off the map. The globe keeps north up and no tilt.
+     */
+    private lockOrientation(map: maplibregl.Map): void {
+        // A drag on the compass rotates and tilts the map, also with the handlers off.
+        const compass = map
+            .getContainer()
+            .querySelector<HTMLButtonElement>(".maplibregl-ctrl-compass");
+        if (compass) compass.disabled = this.globe;
+
+        if (this.globe) {
+            map.setMaxPitch(0);
+            map.dragRotate.disable();
+            map.touchZoomRotate.disableRotation();
+            map.keyboard.disableRotation();
+            if (map.getBearing() !== 0 || map.getPitch() !== 0)
+                map.jumpTo({ bearing: 0, pitch: 0 });
+            return;
+        }
+
+        map.setMaxPitch(FLAT_MAX_PITCH);
+        map.dragRotate.enable();
+        map.touchZoomRotate.enableRotation();
+        map.keyboard.enableRotation();
+    }
+
+    /**
+     * Draw the coastline above the points. The style keeps the layers on a theme
+     * switch, because their ids carry an app prefix (`keepAppLayers`).
+     */
+    private async showCoastline(map: maplibregl.Map): Promise<void> {
+        let coastline: Coastline;
+        try {
+            coastline = await loadCoastline(COASTLINE_DETAIL);
+        } catch (error) {
+            addToast({
+                type: "warning",
+                key: "map.toast.coastlineFailed",
+                message: (error as Error).message
+            });
+            return;
+        }
+
+        if (this.map !== map || map.getSource(COASTLINE_SOURCE)) return;
+
+        // A canvas cannot read a CSS variable, so the colours resolve here.
+        const tokens = getComputedStyle(document.documentElement);
+        const line = tokens.getPropertyValue("--map-coastline").trim();
+        const casing = tokens.getPropertyValue("--map-coastline-casing").trim();
+
+        map.addSource(COASTLINE_SOURCE, {
+            type: "geojson",
+            data: {
+                type: "Feature",
+                properties: {},
+                geometry: { type: "MultiLineString", coordinates: coastline }
+            }
+        });
+
+        const beforeId = coastlineBeforeLayerId(map.getStyle().layers);
+        map.addLayer(
+            {
+                id: `${COASTLINE_SOURCE}-casing`,
+                type: "line",
+                source: COASTLINE_SOURCE,
+                paint: { "line-color": casing, "line-width": 2, "line-opacity": 0.3 }
+            },
+            beforeId
+        );
+        map.addLayer(
+            {
+                id: `${COASTLINE_SOURCE}-line`,
+                type: "line",
+                source: COASTLINE_SOURCE,
+                paint: { "line-color": line, "line-width": 0.8, "line-opacity": 0.6 }
+            },
+            beforeId
+        );
+    }
+
+    /** Show the 3D globe or the flat map. */
+    setGlobe(globe: boolean): void {
+        this.globe = globe;
+        this.applyProjection();
+        if (globe) {
+            this.spin();
+        } else {
+            this.stopSpin();
+        }
+    }
+
+    /** Turn the globe by itself, or stop it. */
+    setRotate(rotate: boolean): void {
+        this.rotate = rotate;
+        if (rotate) {
+            this.spin();
+        } else {
+            this.stopSpin();
+        }
+    }
+
+    /**
+     * Turn the globe one step to the east. The `moveend` of the step calls this
+     * method again, so the globe keeps turning until a condition below fails.
+     */
+    private spin(): void {
+        const map = this.map;
+        // Another move of the camera goes first. Its `moveend` turns the globe on again.
+        if (!map || !this.styleReady || map.isMoving()) return;
+        if (!this.globe || !this.rotate || this.userInteracting || !this.pickingEnabled) return;
+        if (this.resetting) return;
+
+        const zoom = map.getZoom();
+        if (zoom >= MAX_SPIN_ZOOM) return;
+
+        let degrees = 360 / SECONDS_PER_TURN;
+        if (zoom > SLOW_SPIN_ZOOM) {
+            degrees *= (MAX_SPIN_ZOOM - zoom) / (MAX_SPIN_ZOOM - SLOW_SPIN_ZOOM);
+        }
+
+        const center = map.getCenter();
+        center.lng -= degrees;
+        map.easeTo({ center, duration: 1000, easing: (t) => t }, SPIN_EVENT);
+    }
+
+    /** Stop a turn step. A move of the user stops it too. */
+    private stopSpin(): void {
+        this.map?.stop();
     }
 
     // -------------------------------------------------------------- query cycle
@@ -544,6 +789,7 @@ export class MapViewController {
     /** Remove the points from the map. */
     private clearLayer(): void {
         this.table = null;
+        this.gridRadius = null;
         this.layer = null;
         this.renderedColumn = undefined;
         this.overlay?.setProps({ layers: [] });
@@ -586,6 +832,7 @@ export class MapViewController {
 
         if (this.entry !== entry) return;
         this.table = table;
+        this.gridRadius = this.gridRadiusOf(table);
         this.isLoading = false;
 
         if (table.numRows === 0 && entry.rowCount > 0) {
@@ -685,14 +932,33 @@ export class MapViewController {
 
     fitToData(): void {
         if (!this.map || !this.table) return;
+        this.map.fitBounds(this.dataBounds(this.table), { padding: FIT_PADDING });
+    }
 
-        const bounds = ApacheArrowUtils.getTableGeometryBounds(
-            this.table,
+    /** Move the camera back to the data, north up and with no tilt. */
+    resetView(): void {
+        const map = this.map;
+        if (!map || !this.table) return;
+
+        // `fitBounds` stops a turn step first, and that `moveend` would start the next step.
+        this.resetting = true;
+        map.fitBounds(this.dataBounds(this.table), {
+            padding: FIT_PADDING,
+            bearing: 0,
+            pitch: 0
+        });
+        map.once("moveend", () => {
+            this.resetting = false;
+            this.spin();
+        });
+    }
+
+    private dataBounds(table: ApacheArrow.Table) {
+        return ApacheArrowUtils.getTableGeometryBounds(
+            table,
             this.latitudeColumnName,
             this.longitudeColumnName
         );
-
-        this.map.fitBounds(bounds, { padding: { top: 50, bottom: 50, left: 50, right: 50 } });
     }
 
     /**
@@ -763,24 +1029,53 @@ export class MapViewController {
         return true;
     }
 
+    /** The cell radius of a table on a regular grid. See {@link gridRadius}. */
+    private gridRadiusOf(table: ApacheArrow.Table): number | null {
+        const latitudes = table.getChild(this.latitudeColumnName);
+        const longitudes = table.getChild(this.longitudeColumnName);
+        if (!latitudes || !longitudes) return null;
+
+        const spacing = gridSpacing(latitudes, longitudes);
+        if (!spacing) return null;
+        return cellRadiusMeters(spacing);
+    }
+
+    /** A grid cell is opaque, so the cells join into one field without overlap marks. */
+    private get pointAlpha(): number {
+        if (this.gridRadius === null) return 192;
+        return 255;
+    }
+
     private createLayer() {
         if (!this.table) {
             throw new Error("Table is not loaded");
         }
 
+        const { radius, radiusMinPixels, radiusMaxPixels } = pointRadius(
+            this.gridRadius,
+            this.pointScale
+        );
+
+        let beforeId: string | undefined = undefined;
+        if (this.map && this.styleReady) beforeId = pointsBeforeLayerId(this.map.getStyle().layers);
+
         return new GeoArrowScatterplotLayer({
             id: "geoarrow-points",
             data: this.table,
-            opacity: 1,
-            radiusMinPixels: 3,
+            // MapboxOverlay reads it. The layer goes below the borders of the base map.
+            beforeId,
+            opacity: this.opacity,
+            radiusMinPixels,
             radiusUnits: "meters",
             getFillColor: (d) => this.getFillColor(d),
             onClick: (info) => this.onPointClick(info),
-            getRadius: 100,
-            radiusMaxPixels: 20,
+            getRadius: radius,
+            radiusMaxPixels,
             pickable: this.pickingEnabled,
             autoHighlight: this.pickingEnabled,
             highlightColor: [255, 255, 0, 128],
+            // The globe mesh hides parts of a point on its surface. Culling hides the far side instead.
+            parameters: { depthCompare: "always", cullMode: "back" },
             updateTriggers: {
                 getFillColor: [
                     this.palette,
@@ -789,8 +1084,10 @@ export class MapViewController {
                     this.effectiveColorScaleMax,
                     this.selectedDataColumnName,
                     this.categoryVersion,
-                    this.categoryOverflow
-                ]
+                    this.categoryOverflow,
+                    this.gridRadius
+                ],
+                getRadius: [this.pointScale, this.gridRadius]
             }
         });
     }
@@ -825,12 +1122,17 @@ export class MapViewController {
 
         // A solid palette paints every present value the same colour.
         if (getColormap(this.palette).solid) {
-            return [this.rgbTable[0], this.rgbTable[1], this.rgbTable[2], 192];
+            return [this.rgbTable[0], this.rgbTable[1], this.rgbTable[2], this.pointAlpha];
         }
 
         // A text column above the value limit gets one colour.
         if (this.categoryOverflow !== null) {
-            return [this.overflowColor[0], this.overflowColor[1], this.overflowColor[2], 192];
+            return [
+                this.overflowColor[0],
+                this.overflowColor[1],
+                this.overflowColor[2],
+                this.pointAlpha
+            ];
         }
 
         // A text value takes the palette position of its A to Z place. Case does not count.
@@ -844,7 +1146,7 @@ export class MapViewController {
                 this.rgbTable[offset],
                 this.rgbTable[offset + 1],
                 this.rgbTable[offset + 2],
-                192
+                this.pointAlpha
             ];
         }
 
@@ -859,7 +1161,12 @@ export class MapViewController {
                 this.paletteReverse
             ) * 3;
 
-        return [this.rgbTable[offset], this.rgbTable[offset + 1], this.rgbTable[offset + 2], 192];
+        return [
+            this.rgbTable[offset],
+            this.rgbTable[offset + 1],
+            this.rgbTable[offset + 2],
+            this.pointAlpha
+        ];
     }
 
     // -------------------------------------------------------------------- popup
@@ -894,6 +1201,26 @@ export class MapViewController {
         unmount(this.popupContent.handle);
         this.popupContent = null;
     };
+}
+
+/** The MapLibre control that holds {@link MapGlobeControls}: the globe button and the play/pause button. */
+class GlobeControlHost implements maplibregl.IControl {
+    private rendered: Rendered | null = null;
+
+    constructor(private controller: MapViewController) {}
+
+    onAdd(): HTMLElement {
+        this.rendered = Utils.renderComponent(MapGlobeControls, { controller: this.controller });
+        this.rendered.element.className = "maplibregl-ctrl maplibregl-ctrl-group";
+        return this.rendered.element;
+    }
+
+    onRemove(): void {
+        if (!this.rendered) return;
+        unmount(this.rendered.handle);
+        this.rendered.element.remove();
+        this.rendered = null;
+    }
 }
 
 /**
