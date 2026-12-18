@@ -295,6 +295,7 @@
             "missingAfterUrl": ". La aplicación no tiene ningún nodo para esa dirección. Añádelo o elige otro nodo abajo.",
             "add": "Añadir nodo",
             "addDescription": "Conectar con otro nodo Beacon.",
+            "openUrl": "Abrir la URL del nodo en una pestaña nueva",
             "placeholder": "Selecciona un nodo",
             "listLabel": "Nodos",
             "noAnswer": "El nodo Beacon no respondió.",
