@@ -41,6 +41,15 @@ import {
     pointsBeforeLayerId
 } from "@/geo/basemap";
 import { loadCoastline, type Coastline, type LandDetail } from "@/geo/land";
+import {
+    cameraDistance,
+    DEFAULT_SPACE_SPEED,
+    globeDiscRadius,
+    SPACE_SKY,
+    speedRate,
+    type SpaceSpeedId,
+    type SpaceView
+} from "@/geo/space-scene";
 import { get } from "svelte/store";
 import { addToast } from "@/stores/toasts";
 import { describeQuery, track } from "@/telemetry";
@@ -102,6 +111,9 @@ function roundForDisplay(value: number): number {
     return Number(value.toPrecision(6));
 }
 
+/** The rest of the mouse, in milliseconds, before deck.gl picks the point under it for the hover highlight. */
+const HOVER_PICK_DELAY_MS = 120;
+
 export class MapViewController {
     /**
      * The map handle is reactive, and only the handle. The draw tools take it as
@@ -111,6 +123,7 @@ export class MapViewController {
     private map = $state.raw<maplibregl.Map | null>(null);
     /** Non-reactive handles. */
     private overlay: MapboxOverlay | null = null;
+    private hoverTimer: ReturnType<typeof setTimeout> | null = null;
     private layer: GeoArrowScatterplotLayer | null = null;
     private popup: maplibregl.Popup | null = null;
     private popupContent: Rendered = null;
@@ -151,6 +164,21 @@ export class MapViewController {
     opacity = $state(DEFAULT_OPACITY);
     /** The size factor of the points. See `pointRadius`. */
     pointScale = $state(DEFAULT_POINT_SCALE);
+    /** The stars and the Milky Way behind the globe. */
+    spaceStars = $state(true);
+    /** The Sun and the Moon, with their markers. */
+    spaceBodies = $state(true);
+    /** The night side and the air over the globe. */
+    daylight = $state(true);
+    /** The time of the Sun, the Moon and the stars, in epoch milliseconds. Null follows the clock. */
+    spaceTime = $state<number | null>(null);
+    /** True while the space dialog is open. The globe control opens it, the page renders it. */
+    spaceOpen = $state(false);
+    /** True while the space time runs forward. The loop lives here, so it outlives the dialog. */
+    spacePlaying = $state(false);
+    /** The play speed. The loop reads it on every frame, so a change applies at once. */
+    spaceSpeed = $state<SpaceSpeedId>(DEFAULT_SPACE_SPEED);
+    private spaceFrame = 0;
     /** True after the first style load. `setProjection` needs a style. */
     private styleReady = false;
     /** True while the user holds the mouse or a finger on the map. The globe then stops. */
@@ -335,6 +363,7 @@ export class MapViewController {
         // A new base map style has its own layer ids. The points go below its borders again.
         map.on("style.load", () => {
             if (this.layer) void this.showDataColumn(true, false);
+            this.applySpace();
         });
 
         // The globe stops while the user holds it, and turns on after the release.
@@ -360,6 +389,7 @@ export class MapViewController {
         });
 
         map.addControl(this.overlay);
+        this.deferHoverPicks(map, this.overlay);
 
         this.popup = new maplibregl.Popup({
             closeButton: true,
@@ -379,6 +409,8 @@ export class MapViewController {
     }
 
     destroy(): void {
+        if (this.hoverTimer) clearTimeout(this.hoverTimer);
+        this.pauseSpaceTime();
         this.stopBasemapTheme?.();
         this.stopBasemapTheme = null;
         this.destroyPopupContent();
@@ -442,6 +474,9 @@ export class MapViewController {
         this.rotate = view?.rotate === true;
         this.opacity = view?.opacity ?? DEFAULT_OPACITY;
         this.pointScale = normalisePointScale(view?.pointScale);
+        this.spaceStars = view?.spaceStars ?? true;
+        this.spaceBodies = view?.spaceBodies ?? true;
+        this.daylight = view?.daylight ?? true;
         this.stopSpin();
         this.applyProjection();
 
@@ -473,7 +508,10 @@ export class MapViewController {
             globe: this.globe,
             rotate: this.rotate,
             opacity: this.opacity,
-            pointScale: this.pointScale
+            pointScale: this.pointScale,
+            spaceStars: this.spaceStars,
+            spaceBodies: this.spaceBodies,
+            daylight: this.daylight
         };
 
         if (!blockId || blockId !== this.viewBlockId) return null;
@@ -515,8 +553,133 @@ export class MapViewController {
         this.lockOrientation(map);
 
         const type = this.globe ? "globe" : "mercator";
-        if ((map.getProjection()?.type ?? "mercator") === type) return;
-        map.setProjection({ type });
+        if ((map.getProjection()?.type ?? "mercator") !== type) map.setProjection({ type });
+        this.applySpace();
+    }
+
+    /**
+     * The camera and the globe on the screen, for the space behind the globe.
+     * The centre is right for a camera with no pitch. A pitch moves the globe
+     * a little, and the glow is soft enough to hide that.
+     */
+    /**
+     * deck.gl picks on every mouse move: it draws all points again and reads a pixel back,
+     * which stalls the GPU and halves the frame rate. Only the hover highlight needs that
+     * pick, and a click picks by itself. So pass a move on only after the mouse rests.
+     */
+    /**
+     * In interleaved mode deck.gl also listens to the map canvas itself, and picks on
+     * each move there too. Remove that listener; `deferHoverPicks` sends the moves instead.
+     * Returns false while deck.gl has no event manager yet.
+     */
+    private dropOwnHoverPicks(): boolean {
+        // Private parts of deck.gl 9.1. Without them, keep the default.
+        const deck = (
+            this.overlay as unknown as {
+                _deck?: {
+                    _onPointerMove?: (event: unknown) => void;
+                    eventManager?: {
+                        off: (event: string, handler: (event: unknown) => void) => void;
+                    } | null;
+                };
+            } | null
+        )?._deck;
+        if (!deck?.eventManager) return false;
+        if (typeof deck._onPointerMove === "function")
+            deck.eventManager.off("pointermove", deck._onPointerMove);
+        return true;
+    }
+
+    private deferHoverPicks(map: maplibregl.Map, overlay: MapboxOverlay): void {
+        // A private handler of `MapboxOverlay` (deck.gl 9.1). Without it, keep the default.
+        const forward = (
+            overlay as unknown as { _handleMouseEvent?: (event: maplibregl.MapMouseEvent) => void }
+        )._handleMouseEvent;
+        if (typeof forward !== "function") return;
+
+        map.off("mousemove", forward);
+
+        // deck.gl builds its event manager after it starts, so wait for a render. Do not
+        // use the `onLoad` prop: `setProps` would replace the wrapper of `MapboxOverlay`,
+        // which starts the camera sync, and every pick would use a stale camera.
+        const dropOwn = () => {
+            if (this.dropOwnHoverPicks()) map.off("render", dropOwn);
+        };
+        map.on("render", dropOwn);
+        map.on("mousemove", (event) => {
+            if (this.hoverTimer) clearTimeout(this.hoverTimer);
+            this.hoverTimer = setTimeout(() => {
+                this.hoverTimer = null;
+                forward(event);
+            }, HOVER_PICK_DELAY_MS);
+        });
+        // A move just before the mouse leaves must not highlight a point after it left.
+        map.on("mouseout", () => {
+            if (this.hoverTimer) clearTimeout(this.hoverTimer);
+            this.hoverTimer = null;
+        });
+    }
+
+    /** Sets the time of the space scene. Null goes back to the current time. */
+    setSpaceTime(time: number | null): void {
+        this.spaceTime = time;
+        // The clock moves by itself, so a play has nothing to do.
+        if (time === null) this.pauseSpaceTime();
+    }
+
+    /** Runs the space time forward at {@link spaceSpeed}, from the shown time. */
+    playSpaceTime(): void {
+        if (this.spacePlaying) return;
+        this.spacePlaying = true;
+        let last = performance.now();
+        const step = (now: number) => {
+            if (!this.spacePlaying) return;
+            // A drag of the slider or a new date moves `spaceTime`; the play goes on from there.
+            this.spaceTime =
+                (this.spaceTime ?? Date.now()) + (now - last) * speedRate(this.spaceSpeed);
+            last = now;
+            this.spaceFrame = requestAnimationFrame(step);
+        };
+        this.spaceFrame = requestAnimationFrame(step);
+    }
+
+    pauseSpaceTime(): void {
+        this.spacePlaying = false;
+        cancelAnimationFrame(this.spaceFrame);
+    }
+
+    spaceView(): SpaceView | null {
+        const map = this.map;
+        if (!map) return null;
+        const { lng, lat } = map.getCenter();
+        const canvas = map.getCanvas();
+        const transform = map.transform;
+        return {
+            lng,
+            lat,
+            bearing: map.getBearing(),
+            distance: cameraDistance(transform.worldSize, lat, transform.cameraToCenterDistance),
+            x: canvas.clientWidth / 2,
+            y: canvas.clientHeight / 2,
+            radius: globeDiscRadius(transform.worldSize, lat, transform.cameraToCenterDistance),
+            time: this.spaceTime
+        };
+    }
+
+    /**
+     * Fly the camera to a map centre, north up, with no pitch: the space backdrop
+     * expects that camera. The turn stops, or it moves the body out of view again.
+     */
+    lookAt(centre: { lng: number; lat: number }): void {
+        this.setRotate(false);
+        this.map?.flyTo({ center: [centre.lng, centre.lat], bearing: 0, pitch: 0, duration: 2500 });
+    }
+
+    /** Turn off the MapLibre atmosphere. A new style has its own sky, so every `style.load` calls this again. */
+    private applySpace(): void {
+        const map = this.map;
+        if (!map || !this.styleReady || !this.globe) return;
+        map.setSky(SPACE_SKY);
     }
 
     /**
@@ -603,6 +766,7 @@ export class MapViewController {
     /** Show the 3D globe or the flat map. */
     setGlobe(globe: boolean): void {
         this.globe = globe;
+        if (!globe) this.pauseSpaceTime();
         this.applyProjection();
         if (globe) {
             this.spin();

@@ -4,6 +4,7 @@
     import GlobeIcon from "@lucide/svelte/icons/globe";
     import MapIcon from "@lucide/svelte/icons/map";
     import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
+    import SparklesIcon from "@lucide/svelte/icons/sparkles";
     import { t } from "@/i18n";
     import type { MapViewController } from "./MapViewController.svelte";
 
@@ -60,6 +61,17 @@
         onclick={() => controller.resetView()}
     >
         <RotateCcwIcon aria-hidden="true" />
+    </button>
+
+    <button
+        type="button"
+        class="icon-button"
+        title={$t("map.space.open")}
+        aria-label={$t("map.space.open")}
+        aria-pressed={controller.spaceOpen}
+        onclick={() => (controller.spaceOpen = !controller.spaceOpen)}
+    >
+        <SparklesIcon aria-hidden="true" />
     </button>
 {/if}
 
