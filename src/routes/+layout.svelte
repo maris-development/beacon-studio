@@ -15,6 +15,7 @@
     import { startTheme } from "@/services/theme";
     import LoadingSpinner from "@/components/loading-overlay/LoadingSpinner.svelte";
     import { getSettings, settings } from "@/stores/settings";
+    import { sidebarCollapsed, storedSidebarCollapsed } from "@/stores/sidebar";
     import { afterNavigate } from "$app/navigation";
     import { onMount, type Snippet } from "svelte";
     import { BRAND } from "@/brand";
@@ -32,8 +33,15 @@
     let { children }: { children?: Snippet } = $props();
 
     // The sidebar and the page header both read these, so the layout owns them.
-    let isMobile = $state(false);
-    let collapsed = $state(true);
+    // The app has no SSR, so the first paint already has the stored state.
+    const startsMobile = window.matchMedia(MOBILE_QUERY).matches;
+    let isMobile = $state(startsMobile);
+    let collapsed = $state(startsMobile || storedSidebarCollapsed());
+
+    // Store only a wide-viewport choice. The mobile overlay always starts closed.
+    $effect(() => {
+        if (!isMobile) sidebarCollapsed.set(collapsed);
+    });
 
     // The script runs before any page script, so the first paint has the right language.
     setLanguage(getSettings().language);
@@ -67,13 +75,12 @@
         const stopTelemetry = initTelemetry();
         const stopHealthMonitor = startHealthMonitor();
 
-        // Follow the viewport width. The sidebar starts closed, and closes again on a change of width.
+        // Follow the viewport width. A wide viewport gets the stored state back.
         const mobileQuery = window.matchMedia(MOBILE_QUERY);
         const applyMobile = (matches: boolean) => {
             isMobile = matches;
-            collapsed = true;
+            collapsed = matches || storedSidebarCollapsed();
         };
-        applyMobile(mobileQuery.matches);
         const onMobileChange = (event: MediaQueryListEvent) => applyMobile(event.matches);
         mobileQuery.addEventListener("change", onMobileChange);
 
