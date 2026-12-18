@@ -581,10 +581,12 @@
         "coordinatesMissing": "Pick the latitude and longitude columns to show the rows on the map.",
         "dataColumn": "Data column",
         "pickCoordinates": "Pick the latitude and longitude columns",
+        "opacity": "Point opacity",
         "needsCoordinates": "The query must select a latitude and a longitude column.",
         "selectQuery": "Select a valid query above to see it on the map.",
         "toast": {
             "groupFailed": "Failed to group dataset by lat/lon:",
+            "coastlineFailed": "The coastline did not load:",
             "noCoordinates": "No row in this result has a latitude and a longitude. The map has no points to show.",
             "pickDataColumn": "Make sure to select the data column you want to display in the map viewer. By default, the first (numerical) data column is displayed.",
             "noDataColumn": "This query has no data column to display on the map.",
@@ -597,7 +599,11 @@
             "resetBearing": "Reset bearing to north",
             "zoomIn": "Zoom in",
             "zoomOut": "Zoom out",
-            "closePopup": "Close popup"
+            "closePopup": "Close popup",
+            "globeEnable": "Show as 3D globe",
+            "globeDisable": "Show as flat map",
+            "rotatePlay": "Turn the globe",
+            "rotatePause": "Stop the globe"
         },
         "columns": {
             "title": "Coordinate columns",

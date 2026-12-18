@@ -581,10 +581,12 @@
         "coordinatesMissing": "Kies de breedtegraad- en lengtegraadkolom om de rijen op de kaart te tonen.",
         "dataColumn": "Datakolom",
         "pickCoordinates": "Kies de breedtegraad- en lengtegraadkolom",
+        "opacity": "Dekking van de punten",
         "needsCoordinates": "De query moet een breedtegraad- en een lengtegraadkolom bevatten.",
         "selectQuery": "Kies hierboven een geldige query om die op de kaart te zien.",
         "toast": {
             "groupFailed": "Kan dataset niet groeperen op lat/lon:",
+            "coastlineFailed": "De kustlijn is niet geladen:",
             "noCoordinates": "Geen rij in dit resultaat heeft een breedtegraad en een lengtegraad. De kaart heeft geen punten om te tonen.",
             "pickDataColumn": "Kies de datakolom die je in de kaartviewer wilt tonen. Standaard toont de kaart de eerste (numerieke) datakolom.",
             "noDataColumn": "Deze query heeft geen datakolom om op de kaart te tonen.",
@@ -597,7 +599,11 @@
             "resetBearing": "Richting terugzetten naar noord",
             "zoomIn": "Inzoomen",
             "zoomOut": "Uitzoomen",
-            "closePopup": "Pop-up sluiten"
+            "closePopup": "Pop-up sluiten",
+            "globeEnable": "Toon als 3D-wereldbol",
+            "globeDisable": "Toon als platte kaart",
+            "rotatePlay": "Draai de wereldbol",
+            "rotatePause": "Stop de wereldbol"
         },
         "columns": {
             "title": "Coördinaatkolommen",

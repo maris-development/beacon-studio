@@ -203,6 +203,9 @@
 
     /* Terra Draw reads this value in code and takes only a hex color. */
     --map-draw: #2563eb;
+    /* The coastline over the map points: a light line on a dark casing, so it shows on every palette. */
+    --map-coastline: #f4f4f5;
+    --map-coastline-casing: #18181b;
 }
 
 /* :root.dark outranks the :root of a brand theme. A brand sets its dark values in its own :root.dark. */

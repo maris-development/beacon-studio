@@ -27,6 +27,9 @@ export interface LandRing {
 
 export type Land = ReadonlyArray<LandRing>;
 
+/** Coastlines as GeoJSON `MultiLineString` coordinates: lines of `[lon, lat]` in -180..180. */
+export type Coastline = number[][][];
+
 /** The land of one detail, and the country borders when a plot asked for them. */
 export interface Geography {
     detail: LandDetail;
@@ -60,6 +63,7 @@ export const LAND_DETAILS: ReadonlyArray<LandDetail> = ["110m", "50m", "10m"];
 
 const loadedLand = new Map<LandDetail, Promise<Land>>();
 const loadedBorders = new Map<LandDetail, Promise<Land>>();
+const loadedCoastlines = new Map<LandDetail, Promise<Coastline>>();
 const ready = new Map<string, Geography>();
 
 /** The detail that suits a map of this extent, in degrees: the larger of the two axis spans. */
@@ -82,6 +86,11 @@ export function isCutEdge(x1: number, y1: number, x2: number, y2: number): boole
 /** Load the land of one detail. Each detail loads one time. */
 export function loadLand(detail: LandDetail): Promise<Land> {
     return loadOnce(loadedLand, detail, LAND_SOURCES[detail], topologyToLand);
+}
+
+/** Load the coastline of one detail. Each detail loads one time. */
+export function loadCoastline(detail: LandDetail): Promise<Coastline> {
+    return loadOnce(loadedCoastlines, detail, LAND_SOURCES[detail], topologyToCoastline);
 }
 
 /** Load the land of one detail, and its country borders when asked. */
@@ -113,12 +122,12 @@ function geographyKey(detail: LandDetail, borders: boolean): string {
     return detail;
 }
 
-function loadOnce(
-    cache: Map<LandDetail, Promise<Land>>,
+function loadOnce<T>(
+    cache: Map<LandDetail, Promise<T>>,
     detail: LandDetail,
     url: string,
-    read: (topology: Topology) => Land
-): Promise<Land> {
+    read: (topology: Topology) => T
+): Promise<T> {
     let pending = cache.get(detail);
 
     if (!pending) {
@@ -149,6 +158,35 @@ export function topologyToBorders(topology: Topology): Land {
     for (const line of lines.coordinates) {
         const border = makeLandRing(line, false);
         if (border) result.push(border);
+    }
+
+    return result;
+}
+
+/**
+ * The coastlines of the `land` object of a world-atlas topology. A line ends at
+ * a cut along 180° or along a pole, and at a jump across 180°, so a map never
+ * draws a line across the world.
+ */
+export function topologyToCoastline(topology: Topology): Coastline {
+    const lines = mesh(topology, topology.objects.land as GeometryCollection);
+    const result: Coastline = [];
+
+    for (const line of lines.coordinates) {
+        let current: number[][] = [line[0]];
+
+        for (let i = 1; i < line.length; i++) {
+            const [x1, y1] = line[i - 1];
+            const [x2, y2] = line[i];
+
+            if (isCutEdge(x1, y1, x2, y2) || Math.abs(x2 - x1) > 180) {
+                if (current.length > 1) result.push(current);
+                current = [];
+            }
+            current.push(line[i]);
+        }
+
+        if (current.length > 1) result.push(current);
     }
 
     return result;

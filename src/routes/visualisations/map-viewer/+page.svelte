@@ -108,7 +108,7 @@
     // Repaint when the Legend changes the palette or the range. The reads below
     // are the dependencies; the redraw itself rebuilds the colour table.
     $effect(() => {
-        void [map.palette, map.paletteReverse, map.colorScaleMin, map.colorScaleMax];
+        void [map.palette, map.paletteReverse, map.colorScaleMin, map.colorScaleMax, map.opacity];
         map.redrawColors();
     });
 
@@ -313,6 +313,18 @@
                                 categoryOverflow={map.categoryOverflow}
                                 temporal={map.colorScaleTemporal}
                             />
+
+                            <div class="field">
+                                <Label size="sm" for="mapOpacity">{$t("map.opacity")}</Label>
+                                <input
+                                    id="mapOpacity"
+                                    type="range"
+                                    min="0.1"
+                                    max="1"
+                                    step="0.05"
+                                    bind:value={map.opacity}
+                                />
+                            </div>
                         </div>
                     </div>
 

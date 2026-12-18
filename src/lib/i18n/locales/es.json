@@ -581,10 +581,12 @@
         "coordinatesMissing": "Elige las columnas de latitud y longitud para mostrar las filas en el mapa.",
         "dataColumn": "Columna de datos",
         "pickCoordinates": "Elegir las columnas de latitud y longitud",
+        "opacity": "Opacidad de los puntos",
         "needsCoordinates": "La consulta debe seleccionar una columna de latitud y una de longitud.",
         "selectQuery": "Selecciona arriba una consulta válida para verla en el mapa.",
         "toast": {
             "groupFailed": "No se pudo agrupar el conjunto de datos por lat/lon:",
+            "coastlineFailed": "No se pudo cargar la costa:",
             "noCoordinates": "Ninguna fila de este resultado tiene latitud y longitud. El mapa no tiene puntos que mostrar.",
             "pickDataColumn": "Asegúrate de seleccionar la columna de datos que quieres mostrar en el visor de mapas. Por defecto se muestra la primera columna de datos (numérica).",
             "noDataColumn": "Esta consulta no tiene ninguna columna de datos para mostrar en el mapa.",
@@ -597,7 +599,11 @@
             "resetBearing": "Orientar al norte",
             "zoomIn": "Acercar",
             "zoomOut": "Alejar",
-            "closePopup": "Cerrar ventana emergente"
+            "closePopup": "Cerrar ventana emergente",
+            "globeEnable": "Mostrar como globo 3D",
+            "globeDisable": "Mostrar como mapa plano",
+            "rotatePlay": "Girar el globo",
+            "rotatePause": "Detener el globo"
         },
         "columns": {
             "title": "Columnas de coordenadas",
