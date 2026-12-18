@@ -493,6 +493,12 @@
                 height: 100%;
                 width: 100%;
                 border-radius: 0.5rem;
+                // The canvas is clear outside the globe, so this shows as space around it.
+                background: radial-gradient(
+                    circle at center,
+                    var(--map-space-inner),
+                    var(--map-space-outer)
+                );
             }
 
             .loading-overlay {
