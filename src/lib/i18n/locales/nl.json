@@ -295,6 +295,7 @@
             "missingAfterUrl": ". De app heeft geen node voor dat adres. Voeg die toe, of kies hieronder een andere node.",
             "add": "Node toevoegen",
             "addDescription": "Maak verbinding met een andere Beacon-node.",
+            "openUrl": "Open de URL van de node in een nieuw tabblad",
             "placeholder": "Kies een node",
             "listLabel": "Nodes",
             "noAnswer": "De Beacon-node gaf geen antwoord.",

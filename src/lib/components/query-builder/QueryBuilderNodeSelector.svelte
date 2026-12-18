@@ -13,6 +13,7 @@
 -->
 <script lang="ts">
     import CircleCheck from "@lucide/svelte/icons/circle-check";
+    import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
     import PlusIcon from "@lucide/svelte/icons/plus";
     import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
     import * as Select from "$lib/components/ui/select/index.js";
@@ -23,6 +24,7 @@
     import BeaconNodeStatus from "../BeaconNodeStatus.svelte";
     import Button from "../buttons/Button.svelte";
     import Card from "../card/Card.svelte";
+    import ExternalLink from "../ExternalLink.svelte";
     import QueryBuilderStep from "./QueryBuilderStep.svelte";
     import QueryBuilderViewToggle, { type ViewMode } from "./QueryBuilderViewToggle.svelte";
     import { t } from "@/i18n";
@@ -119,20 +121,31 @@
             {#if viewMode === "cards"}
                 <div class="cards-view">
                     {#each $nodes as node (node.id)}
-                        <Card
-                            class={selected?.id === node.id ? "selected" : ""}
-                            onclick={() => onPick(node)}
-                        >
-                            <div class="node-header">
-                                <h4>{node.name}</h4>
-                                {#if selected?.id === node.id}
-                                    <CircleCheck class="check" size="1rem" />
-                                {:else}
-                                    <BeaconNodeStatus health={node} variant="dot" />
-                                {/if}
-                            </div>
-                            <p class="node-url">{node.url}</p>
-                        </Card>
+                        <!-- The card is a button, so the link sits beside it, over the URL row. -->
+                        <div class="node-card">
+                            <Card
+                                class={selected?.id === node.id ? "selected" : ""}
+                                onclick={() => onPick(node)}
+                            >
+                                <div class="node-header">
+                                    <h4>{node.name}</h4>
+                                    {#if selected?.id === node.id}
+                                        <CircleCheck class="check" size="1rem" />
+                                    {:else}
+                                        <BeaconNodeStatus health={node} variant="dot" />
+                                    {/if}
+                                </div>
+                                <p class="node-url">{node.url}</p>
+                            </Card>
+                            <ExternalLink
+                                href={node.url}
+                                class="node-open"
+                                title={$t("query.node.openUrl")}
+                                aria-label={$t("query.node.openUrl")}
+                            >
+                                <ExternalLinkIcon size="0.875rem" />
+                            </ExternalLink>
+                        </div>
                     {/each}
 
                     <Card class="add-card" onclick={() => (showAddModal = true)}>
@@ -164,6 +177,16 @@
                         </Select.Group>
                     </Select.Content>
                 </Select.Root>
+                {#if selected}
+                    <ExternalLink
+                        href={selected.url}
+                        class="node-open"
+                        title={$t("query.node.openUrl")}
+                        aria-label={$t("query.node.openUrl")}
+                    >
+                        <ExternalLinkIcon size="0.875rem" />
+                    </ExternalLink>
+                {/if}
             {/if}
         </div>
     </div>
@@ -203,7 +226,24 @@
     }
 
     .node-views {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+
+        :global(.node-open) {
+            display: inline-flex;
+            padding: 0.25rem;
+            border-radius: var(--radius-sm);
+            color: var(--muted-foreground);
+
+            &:hover {
+                color: var(--foreground);
+                background-color: var(--accent);
+            }
+        }
+
         .cards-view {
+            flex-grow: 1;
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
             gap: 0.5rem;
@@ -224,6 +264,27 @@
 
             :global(.card.add-card) {
                 border-style: dashed;
+            }
+
+            div.node-card {
+                position: relative;
+                display: flex;
+                flex-direction: column;
+
+                :global(.card) {
+                    flex-grow: 1;
+                }
+
+                // Centre the link on the URL row. The bottom offset equals the card padding.
+                :global(.node-open) {
+                    position: absolute;
+                    right: 0.35rem;
+                    bottom: 0.6rem;
+                }
+
+                p.node-url {
+                    padding-right: 1.5rem;
+                }
             }
 
             div.node-header {
