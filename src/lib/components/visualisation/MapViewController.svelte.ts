@@ -58,6 +58,12 @@ import {
 } from "@/colors/palettes";
 import { resolveCoordinateColumns, type CoordinatePair } from "@/geo/spatial-selection";
 import { cellRadiusMeters, gridSpacing } from "@/geo/grid-spacing";
+import {
+    DEFAULT_OPACITY,
+    DEFAULT_POINT_SCALE,
+    normalisePointScale,
+    pointRadius
+} from "./point-style";
 import { mapLibreLocale } from "@/geo/map-locale";
 import { plottableColumns } from "@/plots/plot-data";
 import type { MapCameraState, MapViewState } from "@/stores/stored-query";
@@ -85,6 +91,10 @@ const COASTLINE_DETAIL: LandDetail = "50m";
 
 /** The event data of a turn step, so `moveend` can tell it from a move of the user. */
 const SPIN_EVENT = { spin: true };
+/** The free space around the data after a fit, in pixels. */
+const FIT_PADDING = { top: 50, bottom: 50, left: 50, right: 50 };
+/** The MapLibre default maximum pitch. The flat map gets it back after the globe. */
+const FLAT_MAX_PITCH = 60;
 
 /** Drop the float noise from a value that goes into a number field. */
 function roundForDisplay(value: number): number {
@@ -138,11 +148,15 @@ export class MapViewController {
     /** True when the globe turns by itself. It turns only while {@link globe} is true. */
     rotate = $state(false);
     /** The opacity of the points, from 0 to 1. A lower value shows the base map under them. */
-    opacity = $state(1);
+    opacity = $state(DEFAULT_OPACITY);
+    /** The size factor of the points. See `pointRadius`. */
+    pointScale = $state(DEFAULT_POINT_SCALE);
     /** True after the first style load. `setProjection` needs a style. */
     private styleReady = false;
     /** True while the user holds the mouse or a finger on the map. The globe then stops. */
     private userInteracting = false;
+    /** True while {@link resetView} moves the camera. A turn step would cancel that move. */
+    private resetting = false;
 
     /** The raw query result. */
     entry = $state.raw<DatasetEntry | null>(null);
@@ -426,7 +440,8 @@ export class MapViewController {
 
         this.globe = view?.globe === true;
         this.rotate = view?.rotate === true;
-        this.opacity = view?.opacity ?? 1;
+        this.opacity = view?.opacity ?? DEFAULT_OPACITY;
+        this.pointScale = normalisePointScale(view?.pointScale);
         this.stopSpin();
         this.applyProjection();
 
@@ -457,7 +472,8 @@ export class MapViewController {
             camera: this.camera,
             globe: this.globe,
             rotate: this.rotate,
-            opacity: this.opacity
+            opacity: this.opacity,
+            pointScale: this.pointScale
         };
 
         if (!blockId || blockId !== this.viewBlockId) return null;
@@ -483,7 +499,12 @@ export class MapViewController {
         const camera = this.pendingCamera;
         if (!camera || !this.map) return;
         this.pendingCamera = null;
-        this.map.jumpTo(camera);
+        // A camera from the flat map can hold a tilt. See `lockOrientation`.
+        if (this.globe) {
+            this.map.jumpTo({ ...camera, bearing: 0, pitch: 0 });
+        } else {
+            this.map.jumpTo(camera);
+        }
     }
 
     /** Give the map the projection of {@link globe}. Waits for the first style. */
@@ -491,9 +512,38 @@ export class MapViewController {
         const map = this.map;
         if (!map || !this.styleReady) return;
 
+        this.lockOrientation(map);
+
         const type = this.globe ? "globe" : "mercator";
         if ((map.getProjection()?.type ?? "mercator") === type) return;
         map.setProjection({ type });
+    }
+
+    /**
+     * The deck.gl globe viewport ignores pitch and bearing, so a tilted or turned
+     * globe would draw the points off the map. The globe keeps north up and no tilt.
+     */
+    private lockOrientation(map: maplibregl.Map): void {
+        // A drag on the compass rotates and tilts the map, also with the handlers off.
+        const compass = map
+            .getContainer()
+            .querySelector<HTMLButtonElement>(".maplibregl-ctrl-compass");
+        if (compass) compass.disabled = this.globe;
+
+        if (this.globe) {
+            map.setMaxPitch(0);
+            map.dragRotate.disable();
+            map.touchZoomRotate.disableRotation();
+            map.keyboard.disableRotation();
+            if (map.getBearing() !== 0 || map.getPitch() !== 0)
+                map.jumpTo({ bearing: 0, pitch: 0 });
+            return;
+        }
+
+        map.setMaxPitch(FLAT_MAX_PITCH);
+        map.dragRotate.enable();
+        map.touchZoomRotate.enableRotation();
+        map.keyboard.enableRotation();
     }
 
     /**
@@ -580,6 +630,7 @@ export class MapViewController {
         // Another move of the camera goes first. Its `moveend` turns the globe on again.
         if (!map || !this.styleReady || map.isMoving()) return;
         if (!this.globe || !this.rotate || this.userInteracting || !this.pickingEnabled) return;
+        if (this.resetting) return;
 
         const zoom = map.getZoom();
         if (zoom >= MAX_SPIN_ZOOM) return;
@@ -881,14 +932,33 @@ export class MapViewController {
 
     fitToData(): void {
         if (!this.map || !this.table) return;
+        this.map.fitBounds(this.dataBounds(this.table), { padding: FIT_PADDING });
+    }
 
-        const bounds = ApacheArrowUtils.getTableGeometryBounds(
-            this.table,
+    /** Move the camera back to the data, north up and with no tilt. */
+    resetView(): void {
+        const map = this.map;
+        if (!map || !this.table) return;
+
+        // `fitBounds` stops a turn step first, and that `moveend` would start the next step.
+        this.resetting = true;
+        map.fitBounds(this.dataBounds(this.table), {
+            padding: FIT_PADDING,
+            bearing: 0,
+            pitch: 0
+        });
+        map.once("moveend", () => {
+            this.resetting = false;
+            this.spin();
+        });
+    }
+
+    private dataBounds(table: ApacheArrow.Table) {
+        return ApacheArrowUtils.getTableGeometryBounds(
+            table,
             this.latitudeColumnName,
             this.longitudeColumnName
         );
-
-        this.map.fitBounds(bounds, { padding: { top: 50, bottom: 50, left: 50, right: 50 } });
     }
 
     /**
@@ -981,15 +1051,10 @@ export class MapViewController {
             throw new Error("Table is not loaded");
         }
 
-        // A grid cell fills its cell at every zoom. A scattered point stays easy to see.
-        let radius = 100;
-        let radiusMinPixels = 3;
-        let radiusMaxPixels = 20;
-        if (this.gridRadius !== null) {
-            radius = this.gridRadius;
-            radiusMinPixels = 1;
-            radiusMaxPixels = Number.MAX_SAFE_INTEGER;
-        }
+        const { radius, radiusMinPixels, radiusMaxPixels } = pointRadius(
+            this.gridRadius,
+            this.pointScale
+        );
 
         let beforeId: string | undefined = undefined;
         if (this.map && this.styleReady) beforeId = pointsBeforeLayerId(this.map.getStyle().layers);
@@ -1021,7 +1086,8 @@ export class MapViewController {
                     this.categoryVersion,
                     this.categoryOverflow,
                     this.gridRadius
-                ]
+                ],
+                getRadius: [this.pointScale, this.gridRadius]
             }
         });
     }

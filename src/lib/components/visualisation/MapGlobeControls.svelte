@@ -1,6 +1,9 @@
 <script lang="ts">
     import PlayIcon from "@lucide/svelte/icons/play";
     import PauseIcon from "@lucide/svelte/icons/pause";
+    import GlobeIcon from "@lucide/svelte/icons/globe";
+    import MapIcon from "@lucide/svelte/icons/map";
+    import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
     import { t } from "@/i18n";
     import type { MapViewController } from "./MapViewController.svelte";
 
@@ -17,21 +20,26 @@
     });
 </script>
 
+<!-- The icon shows the view that a click switches to. -->
 <button
     type="button"
-    class={controller.globe ? "maplibregl-ctrl-globe-enabled" : "maplibregl-ctrl-globe"}
+    class="icon-button"
     title={globeTitle}
     aria-label={globeTitle}
     aria-pressed={controller.globe}
     onclick={() => controller.setGlobe(!controller.globe)}
 >
-    <span class="maplibregl-ctrl-icon" aria-hidden="true"></span>
+    {#if controller.globe}
+        <MapIcon aria-hidden="true" />
+    {:else}
+        <GlobeIcon aria-hidden="true" />
+    {/if}
 </button>
 
 {#if controller.globe}
     <button
         type="button"
-        class="rotate"
+        class="icon-button"
         title={rotateTitle}
         aria-label={rotateTitle}
         aria-pressed={controller.rotate}
@@ -43,10 +51,20 @@
             <PlayIcon aria-hidden="true" />
         {/if}
     </button>
+
+    <button
+        type="button"
+        class="icon-button"
+        title={$t("map.control.resetView")}
+        aria-label={$t("map.control.resetView")}
+        onclick={() => controller.resetView()}
+    >
+        <RotateCcwIcon aria-hidden="true" />
+    </button>
 {/if}
 
 <style lang="scss">
-    .rotate {
+    .icon-button {
         display: flex;
         align-items: center;
         justify-content: center;

@@ -78,6 +78,8 @@ export interface MapViewState {
     rotate?: boolean;
     /** The opacity of the points, from 0 to 1. Missing in an old record, which reads as 1. */
     opacity?: number;
+    /** The size factor of the points. Missing in an old record, which reads as 1. */
+    pointScale?: number;
 }
 
 /** The display state of each visualisation page for one query. */
