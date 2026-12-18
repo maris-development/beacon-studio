@@ -499,6 +499,11 @@
                     var(--map-space-inner),
                     var(--map-space-outer)
                 );
+
+                // The controller disables the compass on the globe. Its drag must not start either.
+                :global(.maplibregl-ctrl-compass:disabled) {
+                    pointer-events: none;
+                }
             }
 
             .loading-overlay {

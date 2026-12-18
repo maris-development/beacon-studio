@@ -93,6 +93,8 @@ const COASTLINE_DETAIL: LandDetail = "50m";
 const SPIN_EVENT = { spin: true };
 /** The free space around the data after a fit, in pixels. */
 const FIT_PADDING = { top: 50, bottom: 50, left: 50, right: 50 };
+/** The MapLibre default maximum pitch. The flat map gets it back after the globe. */
+const FLAT_MAX_PITCH = 60;
 
 /** Drop the float noise from a value that goes into a number field. */
 function roundForDisplay(value: number): number {
@@ -497,7 +499,12 @@ export class MapViewController {
         const camera = this.pendingCamera;
         if (!camera || !this.map) return;
         this.pendingCamera = null;
-        this.map.jumpTo(camera);
+        // A camera from the flat map can hold a tilt. See `lockOrientation`.
+        if (this.globe) {
+            this.map.jumpTo({ ...camera, bearing: 0, pitch: 0 });
+        } else {
+            this.map.jumpTo(camera);
+        }
     }
 
     /** Give the map the projection of {@link globe}. Waits for the first style. */
@@ -505,9 +512,38 @@ export class MapViewController {
         const map = this.map;
         if (!map || !this.styleReady) return;
 
+        this.lockOrientation(map);
+
         const type = this.globe ? "globe" : "mercator";
         if ((map.getProjection()?.type ?? "mercator") === type) return;
         map.setProjection({ type });
+    }
+
+    /**
+     * The deck.gl globe viewport ignores pitch and bearing, so a tilted or turned
+     * globe would draw the points off the map. The globe keeps north up and no tilt.
+     */
+    private lockOrientation(map: maplibregl.Map): void {
+        // A drag on the compass rotates and tilts the map, also with the handlers off.
+        const compass = map
+            .getContainer()
+            .querySelector<HTMLButtonElement>(".maplibregl-ctrl-compass");
+        if (compass) compass.disabled = this.globe;
+
+        if (this.globe) {
+            map.setMaxPitch(0);
+            map.dragRotate.disable();
+            map.touchZoomRotate.disableRotation();
+            map.keyboard.disableRotation();
+            if (map.getBearing() !== 0 || map.getPitch() !== 0)
+                map.jumpTo({ bearing: 0, pitch: 0 });
+            return;
+        }
+
+        map.setMaxPitch(FLAT_MAX_PITCH);
+        map.dragRotate.enable();
+        map.touchZoomRotate.enableRotation();
+        map.keyboard.enableRotation();
     }
 
     /**
