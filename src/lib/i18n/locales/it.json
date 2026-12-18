@@ -589,6 +589,24 @@
             "size": "Dimensione dei punti",
             "sizeValue": "{scale, number}×"
         },
+        "seaFloor": {
+            "title": "Fondale marino",
+            "open": "Fondale marino: batimetria sotto i dati",
+            "source": "Fonte",
+            "opacity": "Opacità",
+            "choice": {
+                "off": "Spento",
+                "terrain": "Elevazione globale",
+                "gebco": "GEBCO",
+                "emodnet": "EMODnet Bathymetry"
+            },
+            "hint": {
+                "off": "La mappa di base appare senza fondale.",
+                "terrain": "Tasselli aperti di elevazione di terra e fondale, in tutto il mondo. Rilievo ombreggiato con colori di profondità.",
+                "gebco": "La griglia globale GEBCO, come immagini colorate di terra e fondale.",
+                "emodnet": "Batimetria ad alta risoluzione, solo dei mari europei. Il resto del mondo resta vuoto."
+            }
+        },
         "space": {
             "sun": "Sole",
             "moon": "Luna",

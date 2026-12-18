@@ -12,6 +12,7 @@
  */
 
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import { SEA_FLOOR_PREFIX } from "./bathymetry";
 import type { Readable } from "svelte/store";
 import { DEFAULT_SETTINGS, type BeaconStudioSettings, type ResolvedTheme } from "@/stores/settings";
 
@@ -64,7 +65,10 @@ export function pointsBeforeLayerId(
     layers.forEach((layer, index) => {
         if (layer.type === "fill" && !isAppId(layer.id)) lastFill = index;
     });
-    return layers[lastFill + 1]?.id;
+    // The sea floor lies on the fills, under the points.
+    let next = lastFill + 1;
+    while (layers[next]?.id.startsWith(SEA_FLOOR_PREFIX)) next++;
+    return layers[next]?.id;
 }
 
 /**
@@ -77,8 +81,8 @@ export function coastlineBeforeLayerId(layers: readonly { id: string }[]): strin
 
 /**
  * A MapLibre `transformStyle`: copy the sources and layers of the app from the
- * previous style to the top of the next one, and keep the projection. deck.gl
- * adds its own layers again.
+ * previous style to the top of the next one, and keep the projection. The sea
+ * floor goes under the place of the points instead. deck.gl adds its own layers again.
  */
 export function keepAppLayers(
     previous: StyleSpecification | undefined,
@@ -86,15 +90,22 @@ export function keepAppLayers(
 ): StyleSpecification {
     if (!previous) return next;
 
-    const sources = Object.entries(previous.sources).filter(([id]) => isAppId(id));
+    const isSeaFloor = (id: string) => id.startsWith(SEA_FLOOR_PREFIX);
+    const sources = Object.entries(previous.sources).filter(
+        ([id]) => isAppId(id) || isSeaFloor(id)
+    );
     const layers = previous.layers.filter(
         (layer) => isAppId(layer.id) && !next.layers.some((own) => own.id === layer.id)
     );
+    const seaFloor = previous.layers.filter((layer) => isSeaFloor(layer.id));
+    const base = next.layers.filter((layer) => !isSeaFloor(layer.id));
+    let at = base.findIndex((layer) => layer.id === pointsBeforeLayerId(base));
+    if (at < 0) at = base.length;
 
     const result: StyleSpecification = {
         ...next,
         sources: { ...next.sources, ...Object.fromEntries(sources) },
-        layers: [...next.layers, ...layers]
+        layers: [...base.slice(0, at), ...seaFloor, ...base.slice(at), ...layers]
     };
     // The globe of the user outlives a theme switch.
     if (previous.projection) result.projection = previous.projection;

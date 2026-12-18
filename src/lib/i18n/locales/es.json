@@ -589,6 +589,24 @@
             "size": "Tamaño de los puntos",
             "sizeValue": "{scale, number}×"
         },
+        "seaFloor": {
+            "title": "Fondo marino",
+            "open": "Fondo marino: batimetría bajo los datos",
+            "source": "Fuente",
+            "opacity": "Opacidad",
+            "choice": {
+                "off": "Desactivado",
+                "terrain": "Elevación global",
+                "gebco": "GEBCO",
+                "emodnet": "EMODnet Bathymetry"
+            },
+            "hint": {
+                "off": "El mapa base se muestra sin fondo marino.",
+                "terrain": "Teselas abiertas de elevación de tierra y fondo marino, en todo el mundo. Relieve sombreado con colores de profundidad.",
+                "gebco": "La cuadrícula global de GEBCO, como imágenes coloreadas de tierra y fondo marino.",
+                "emodnet": "Batimetría de alta resolución, solo de los mares europeos. El resto del mundo queda vacío."
+            }
+        },
         "space": {
             "sun": "Sol",
             "moon": "Luna",

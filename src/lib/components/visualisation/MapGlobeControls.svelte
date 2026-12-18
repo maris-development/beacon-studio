@@ -5,6 +5,7 @@
     import MapIcon from "@lucide/svelte/icons/map";
     import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
     import SparklesIcon from "@lucide/svelte/icons/sparkles";
+    import LayersIcon from "@lucide/svelte/icons/layers";
     import { t } from "@/i18n";
     import type { MapViewController } from "./MapViewController.svelte";
 
@@ -74,6 +75,18 @@
         <SparklesIcon aria-hidden="true" />
     </button>
 {/if}
+
+<!-- The sea floor applies to the flat map and to the globe. -->
+<button
+    type="button"
+    class="icon-button"
+    title={$t("map.seaFloor.open")}
+    aria-label={$t("map.seaFloor.open")}
+    aria-pressed={controller.seaFloorOpen}
+    onclick={() => (controller.seaFloorOpen = !controller.seaFloorOpen)}
+>
+    <LayersIcon aria-hidden="true" />
+</button>
 
 <style lang="scss">
     .icon-button {

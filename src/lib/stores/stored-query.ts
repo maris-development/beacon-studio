@@ -86,6 +86,10 @@ export interface MapViewState {
     spaceBodies?: boolean;
     /** The night side and the air over the globe. */
     daylight?: boolean;
+    /** The sea floor source (`SeaFloorChoice`). Missing or unknown reads as the default. */
+    seaFloor?: string;
+    /** The opacity of the sea floor, from 0 to 1. Missing reads as the default. */
+    seaFloorOpacity?: number;
 }
 
 /** The display state of each visualisation page for one query. */

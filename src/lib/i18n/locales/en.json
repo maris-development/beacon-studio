@@ -589,6 +589,24 @@
             "size": "Point size",
             "sizeValue": "{scale, number}×"
         },
+        "seaFloor": {
+            "title": "Sea floor",
+            "open": "Sea floor: bathymetry under the data",
+            "source": "Source",
+            "opacity": "Opacity",
+            "choice": {
+                "off": "Off",
+                "terrain": "Global elevation",
+                "gebco": "GEBCO",
+                "emodnet": "EMODnet Bathymetry"
+            },
+            "hint": {
+                "off": "The base map shows without a sea floor.",
+                "terrain": "Open elevation tiles of land and sea floor, worldwide. Shaded relief with depth colours.",
+                "gebco": "The GEBCO global grid, as coloured pictures of land and sea floor.",
+                "emodnet": "High-resolution bathymetry of the European seas only. The rest of the world stays empty."
+            }
+        },
         "space": {
             "sun": "Sun",
             "moon": "Moon",

@@ -40,6 +40,18 @@ import {
     followBasemapTheme,
     pointsBeforeLayerId
 } from "@/geo/basemap";
+import {
+    DEFAULT_SEA_FLOOR,
+    DEFAULT_SEA_FLOOR_OPACITY,
+    hillshadePaint,
+    normaliseSeaFloor,
+    normaliseSeaFloorOpacity,
+    SEA_FLOOR_PREFIX,
+    SEA_FLOOR_SOURCE,
+    SEA_FLOOR_SOURCES,
+    seaFloorLayers,
+    type SeaFloorChoice
+} from "@/geo/bathymetry";
 import { loadCoastline, type Coastline, type LandDetail } from "@/geo/land";
 import {
     cameraDistance,
@@ -114,6 +126,9 @@ function roundForDisplay(value: number): number {
 /** The rest of the mouse, in milliseconds, before deck.gl picks the point under it for the hover highlight. */
 const HOVER_PICK_DELAY_MS = 120;
 
+/** The id of the deck.gl points layer in the MapLibre style. */
+const POINTS_LAYER_ID = "geoarrow-points";
+
 export class MapViewController {
     /**
      * The map handle is reactive, and only the handle. The draw tools take it as
@@ -170,6 +185,13 @@ export class MapViewController {
     spaceBodies = $state(true);
     /** The night side and the air over the globe. */
     daylight = $state(true);
+    /** The sea floor under the points: a bathymetry source, or `off`. */
+    seaFloor = $state<SeaFloorChoice>(DEFAULT_SEA_FLOOR);
+    seaFloorOpacity = $state(DEFAULT_SEA_FLOOR_OPACITY);
+    /** True while the sea floor dialog is open. The map control opens it, the page renders it. */
+    seaFloorOpen = $state(false);
+    /** The source that the map holds now, so an opacity change does not load the tiles again. */
+    private shownSeaFloor: SeaFloorChoice = "off";
     /** The time of the Sun, the Moon and the stars, in epoch milliseconds. Null follows the clock. */
     spaceTime = $state<number | null>(null);
     /** True while the space dialog is open. The globe control opens it, the page renders it. */
@@ -357,6 +379,8 @@ export class MapViewController {
         map.once("style.load", () => {
             this.styleReady = true;
             this.applyProjection();
+            // MapLibre runs this one-time listener after the `style.load` listener below.
+            this.applySeaFloor(map);
             this.spin();
             void this.showCoastline(map);
         });
@@ -364,6 +388,10 @@ export class MapViewController {
         map.on("style.load", () => {
             if (this.layer) void this.showDataColumn(true, false);
             this.applySpace();
+            // `keepAppLayers` keeps the sea floor; a style from scratch has none.
+            if (!map.getSource(SEA_FLOOR_SOURCE)) this.shownSeaFloor = "off";
+            // A theme switch: `this.map` can still be unset on the first load, so pass the map.
+            this.applySeaFloor(map);
         });
 
         // The globe stops while the user holds it, and turns on after the release.
@@ -477,6 +505,8 @@ export class MapViewController {
         this.spaceStars = view?.spaceStars ?? true;
         this.spaceBodies = view?.spaceBodies ?? true;
         this.daylight = view?.daylight ?? true;
+        this.seaFloor = normaliseSeaFloor(view?.seaFloor);
+        this.seaFloorOpacity = normaliseSeaFloorOpacity(view?.seaFloorOpacity);
         this.stopSpin();
         this.applyProjection();
 
@@ -511,7 +541,9 @@ export class MapViewController {
             pointScale: this.pointScale,
             spaceStars: this.spaceStars,
             spaceBodies: this.spaceBodies,
-            daylight: this.daylight
+            daylight: this.daylight,
+            seaFloor: this.seaFloor,
+            seaFloorOpacity: this.seaFloorOpacity
         };
 
         if (!blockId || blockId !== this.viewBlockId) return null;
@@ -618,6 +650,47 @@ export class MapViewController {
             if (this.hoverTimer) clearTimeout(this.hoverTimer);
             this.hoverTimer = null;
         });
+    }
+
+    /**
+     * Show {@link seaFloor} at {@link seaFloorOpacity}. A new source replaces the layers;
+     * an opacity change only updates the paint. The layers go under the points and the borders.
+     */
+    applySeaFloor(map: maplibregl.Map | null = this.map): void {
+        if (!map || !this.styleReady) return;
+
+        const choice = this.seaFloor;
+        const opacity = this.seaFloorOpacity;
+        if (choice !== this.shownSeaFloor) {
+            this.removeSeaFloor(map);
+            this.shownSeaFloor = choice;
+            if (choice === "off") return;
+
+            map.addSource(SEA_FLOOR_SOURCE, SEA_FLOOR_SOURCES[choice]);
+            const layers = map.getStyle().layers;
+            // Under the points, or where the points go when they are not there yet.
+            let beforeId = pointsBeforeLayerId(layers);
+            if (layers.some((layer) => layer.id === POINTS_LAYER_ID)) beforeId = POINTS_LAYER_ID;
+            for (const layer of seaFloorLayers(choice, opacity)) map.addLayer(layer, beforeId);
+            return;
+        }
+
+        if (choice === "off") return;
+        if (choice !== "terrain") {
+            map.setPaintProperty(`${SEA_FLOOR_PREFIX}-picture`, "raster-opacity", opacity);
+            return;
+        }
+        map.setPaintProperty(`${SEA_FLOOR_PREFIX}-colour`, "color-relief-opacity", opacity);
+        for (const [name, value] of Object.entries(hillshadePaint(opacity))) {
+            map.setPaintProperty(`${SEA_FLOOR_PREFIX}-shade`, name, value);
+        }
+    }
+
+    private removeSeaFloor(map: maplibregl.Map): void {
+        for (const layer of map.getStyle().layers) {
+            if (layer.id.startsWith(SEA_FLOOR_PREFIX)) map.removeLayer(layer.id);
+        }
+        if (map.getSource(SEA_FLOOR_SOURCE)) map.removeSource(SEA_FLOOR_SOURCE);
     }
 
     /** Sets the time of the space scene. Null goes back to the current time. */
@@ -1229,7 +1302,7 @@ export class MapViewController {
         if (this.map && this.styleReady) beforeId = pointsBeforeLayerId(this.map.getStyle().layers);
 
         return new GeoArrowScatterplotLayer({
-            id: "geoarrow-points",
+            id: POINTS_LAYER_ID,
             data: this.table,
             // MapboxOverlay reads it. The layer goes below the borders of the base map.
             beforeId,
