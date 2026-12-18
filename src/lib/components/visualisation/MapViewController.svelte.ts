@@ -553,15 +553,15 @@ export class MapViewController {
         this.lockOrientation(map);
 
         const type = this.globe ? "globe" : "mercator";
-        if ((map.getProjection()?.type ?? "mercator") !== type) map.setProjection({ type });
+        if ((map.getProjection()?.type ?? "mercator") !== type) {
+            map.setProjection({ type });
+            // deck.gl picks its view (map or globe) only on a style change, and `setProjection`
+            // fires none. `setProps` reads the projection again, else the points stay flat.
+            this.overlay?.setProps({});
+        }
         this.applySpace();
     }
 
-    /**
-     * The camera and the globe on the screen, for the space behind the globe.
-     * The centre is right for a camera with no pitch. A pitch moves the globe
-     * a little, and the glow is soft enough to hide that.
-     */
     /**
      * deck.gl picks on every mouse move: it draws all points again and reads a pixel back,
      * which stalls the GPU and halves the frame rate. Only the hover highlight needs that
@@ -648,6 +648,11 @@ export class MapViewController {
         cancelAnimationFrame(this.spaceFrame);
     }
 
+    /**
+     * The camera and the globe on the screen, for the space behind the globe.
+     * The centre is right for a camera with no pitch. A pitch moves the globe
+     * a little, and the glow is soft enough to hide that.
+     */
     spaceView(): SpaceView | null {
         const map = this.map;
         if (!map) return null;
