@@ -3,6 +3,7 @@
     import PauseIcon from "@lucide/svelte/icons/pause";
     import GlobeIcon from "@lucide/svelte/icons/globe";
     import MapIcon from "@lucide/svelte/icons/map";
+    import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
     import { t } from "@/i18n";
     import type { MapViewController } from "./MapViewController.svelte";
 
@@ -49,6 +50,16 @@
         {:else}
             <PlayIcon aria-hidden="true" />
         {/if}
+    </button>
+
+    <button
+        type="button"
+        class="icon-button"
+        title={$t("map.control.resetView")}
+        aria-label={$t("map.control.resetView")}
+        onclick={() => controller.resetView()}
+    >
+        <RotateCcwIcon aria-hidden="true" />
     </button>
 {/if}
 

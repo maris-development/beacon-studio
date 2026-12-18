@@ -91,6 +91,8 @@ const COASTLINE_DETAIL: LandDetail = "50m";
 
 /** The event data of a turn step, so `moveend` can tell it from a move of the user. */
 const SPIN_EVENT = { spin: true };
+/** The free space around the data after a fit, in pixels. */
+const FIT_PADDING = { top: 50, bottom: 50, left: 50, right: 50 };
 
 /** Drop the float noise from a value that goes into a number field. */
 function roundForDisplay(value: number): number {
@@ -151,6 +153,8 @@ export class MapViewController {
     private styleReady = false;
     /** True while the user holds the mouse or a finger on the map. The globe then stops. */
     private userInteracting = false;
+    /** True while {@link resetView} moves the camera. A turn step would cancel that move. */
+    private resetting = false;
 
     /** The raw query result. */
     entry = $state.raw<DatasetEntry | null>(null);
@@ -590,6 +594,7 @@ export class MapViewController {
         // Another move of the camera goes first. Its `moveend` turns the globe on again.
         if (!map || !this.styleReady || map.isMoving()) return;
         if (!this.globe || !this.rotate || this.userInteracting || !this.pickingEnabled) return;
+        if (this.resetting) return;
 
         const zoom = map.getZoom();
         if (zoom >= MAX_SPIN_ZOOM) return;
@@ -891,14 +896,33 @@ export class MapViewController {
 
     fitToData(): void {
         if (!this.map || !this.table) return;
+        this.map.fitBounds(this.dataBounds(this.table), { padding: FIT_PADDING });
+    }
 
-        const bounds = ApacheArrowUtils.getTableGeometryBounds(
-            this.table,
+    /** Move the camera back to the data, north up and with no tilt. */
+    resetView(): void {
+        const map = this.map;
+        if (!map || !this.table) return;
+
+        // `fitBounds` stops a turn step first, and that `moveend` would start the next step.
+        this.resetting = true;
+        map.fitBounds(this.dataBounds(this.table), {
+            padding: FIT_PADDING,
+            bearing: 0,
+            pitch: 0
+        });
+        map.once("moveend", () => {
+            this.resetting = false;
+            this.spin();
+        });
+    }
+
+    private dataBounds(table: ApacheArrow.Table) {
+        return ApacheArrowUtils.getTableGeometryBounds(
+            table,
             this.latitudeColumnName,
             this.longitudeColumnName
         );
-
-        this.map.fitBounds(bounds, { padding: { top: 50, bottom: 50, left: 50, right: 50 } });
     }
 
     /**

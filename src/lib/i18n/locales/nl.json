@@ -610,7 +610,8 @@
             "globeEnable": "Toon als 3D-wereldbol",
             "globeDisable": "Toon als platte kaart",
             "rotatePlay": "Draai de wereldbol",
-            "rotatePause": "Stop de wereldbol"
+            "rotatePause": "Stop de wereldbol",
+            "resetView": "Zet het beeld terug op de data"
         },
         "columns": {
             "title": "Coördinaatkolommen",

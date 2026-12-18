@@ -610,7 +610,8 @@
             "globeEnable": "Show as 3D globe",
             "globeDisable": "Show as flat map",
             "rotatePlay": "Turn the globe",
-            "rotatePause": "Stop the globe"
+            "rotatePause": "Stop the globe",
+            "resetView": "Reset the view to the data"
         },
         "columns": {
             "title": "Coordinate columns",

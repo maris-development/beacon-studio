@@ -610,7 +610,8 @@
             "globeEnable": "Mostrar como globo 3D",
             "globeDisable": "Mostrar como mapa plano",
             "rotatePlay": "Girar el globo",
-            "rotatePause": "Detener el globo"
+            "rotatePause": "Detener el globo",
+            "resetView": "Restablecer la vista a los datos"
         },
         "columns": {
             "title": "Columnas de coordenadas",
