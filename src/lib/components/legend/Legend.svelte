@@ -1,33 +1,36 @@
 <!--
-	The colour legend of the map viewer: the palette, the range it spans, and a
-	strip that reads the two together.
+	The colour legend of the map viewer: the palette picker, and a strip with
+	value ticks that shows the palette over its range.
 
-	The component holds no scale. It reports a palette id, a direction and a
-	range, and the map builds its own colour table from those. A function cannot
-	be persisted, so a stored view can only carry those four values anyway.
+	The component holds no scale. It reports a palette id, and the map builds its
+	own colour table from it. The direction and the range are edited in the
+	point style dialog; the cog beside the label opens it.
 
 	The strip is built from the same `samplePalette` call as the colour bar of the
 	chart explorer. Therefore a palette looks the same on both pages.
 -->
 <script lang="ts">
-    import { Input } from "../ui/input";
     import { Label } from "../ui/label";
+    import Button from "@/components/buttons/Button.svelte";
     import PalettePicker from "@/components/palette/PalettePicker.svelte";
+    import SettingsIcon from "@lucide/svelte/icons/settings";
     import { getColorTable, loadColormaps, paletteIndex, samplePalette } from "@/colors/palettes";
     import { COLOR_SCALE_BLIPS } from "./legend-defaults";
+    import { categoryTicks, labelTicks, numericTicks } from "./legend-ticks";
     import { onMount } from "svelte";
-    import { formatDate, t } from "@/i18n";
+    import { formatDate, formatNumber, t } from "@/i18n";
 
     let {
-        colorScaleMin = $bindable(null),
-        colorScaleMax = $bindable(null),
+        colorScaleMin = null,
+        colorScaleMax = null,
         autoColorScaleMin,
         autoColorScaleMax,
         palette = $bindable(""),
-        paletteReverse = $bindable(false),
+        paletteReverse = false,
         categories = null,
         categoryOverflow = null,
-        temporal = false
+        temporal = false,
+        onOpenStyle
     }: {
         /** Null shows the field empty ("auto") and paints with the matching auto bound. */
         colorScaleMin?: number | null;
@@ -43,16 +46,11 @@
         categoryOverflow?: number | null;
         /** True for a date or time column. The strip then shows its values as dates. */
         temporal?: boolean;
+        /** Opens the point style dialog. */
+        onOpenStyle: () => void;
     } = $props();
 
-    /** An empty field means "auto", which falls back to the column's actual range. */
-    function numberOrNull(value: string): number | null {
-        if (value.trim() === "") return null;
-
-        const parsed = Number(value);
-        if (!Number.isFinite(parsed)) return null;
-        return parsed;
-    }
+    const DAY_MS = 24 * 60 * 60 * 1000;
 
     /**
      * Flips once the colormap file has loaded. The strip below reads the palette
@@ -90,6 +88,34 @@
         }));
     });
 
+    /** The value marks under the strip, with their text. */
+    const ticks = $derived.by(() => {
+        if (categories) return labelTicks(categoryTicks(categories), String);
+
+        const min = colorScaleMin ?? autoColorScaleMin;
+        const max = colorScaleMax ?? autoColorScaleMax;
+        // A range inside one day needs the time, or all date labels are the same.
+        const withTime = Math.abs(max - min) < DAY_MS;
+        return labelTicks(numericTicks(min, max, temporal), (value) => tickLabel(value, withTime));
+    });
+
+    /** The text of a tick. A tick label is short, so a number is compact. */
+    function tickLabel(value: number | string, withTime: boolean): string {
+        if (typeof value === "string") return value;
+        if (temporal && withTime) {
+            return $formatDate(new Date(value), { dateStyle: "short", timeStyle: "short" });
+        }
+        if (temporal) return $formatDate(new Date(value), { dateStyle: "short" });
+        return $formatNumber(value, { notation: "compact", maximumSignificantDigits: 3 });
+    }
+
+    /** The first label aligns left and the last aligns right, so neither leaves the strip. */
+    function tickAlign(position: number): string {
+        if (position === 0) return "start";
+        if (position === 1) return "end";
+        return "center";
+    }
+
     /** The hover text of a block on the value scale. */
     function stripLabel(value: number): string {
         if (temporal)
@@ -123,7 +149,21 @@
 
 <div class="legend">
     <div class="field">
-        <Label size="sm" for="legendPalette">{$t("palette.label")}</Label>
+        <div class="label-row">
+            <Label size="sm" for="legendPalette">{$t("palette.label")}</Label>
+
+            <Button
+                class="style-button"
+                variant="ghost"
+                size="icon"
+                title={$t("map.pointStyle.open")}
+                aria-label={$t("map.pointStyle.open")}
+                onclick={onOpenStyle}
+            >
+                <SettingsIcon />
+            </Button>
+        </div>
+
         <PalettePicker
             id="legendPalette"
             value={palette}
@@ -132,47 +172,12 @@
         />
     </div>
 
-    <div class="reverse">
-        <input id="legendReverse" type="checkbox" bind:checked={paletteReverse} />
-        <Label for="legendReverse">{$t("palette.reverse")}</Label>
-    </div>
-
     {#if categoryOverflow !== null}
         <p class="categories">{$t("legend.tooManyValues", { count: categoryOverflow })}</p>
     {:else if categories?.length}
         <p class="categories">{$t("legend.categoryCount", { count: categories.length })}</p>
     {:else if categories}
         <p class="categories">{$t("legend.noValues")}</p>
-    {:else}
-        <div class="range">
-            <div class="field">
-                <Label size="sm" for="colorScaleMin">{$t("legend.minimum")}</Label>
-                <Input
-                    type="number"
-                    step="any"
-                    name="colorScaleMin"
-                    id="colorScaleMin"
-                    value={colorScaleMin ?? ""}
-                    placeholder={$t("visualisation.auto")}
-                    oninput={(event) => (colorScaleMin = numberOrNull(event.currentTarget.value))}
-                    title={$t("legend.minimumTitle")}
-                />
-            </div>
-
-            <div class="field">
-                <Label size="sm" for="colorScaleMax">{$t("legend.maximum")}</Label>
-                <Input
-                    type="number"
-                    step="any"
-                    name="colorScaleMax"
-                    id="colorScaleMax"
-                    value={colorScaleMax ?? ""}
-                    placeholder={$t("visualisation.auto")}
-                    oninput={(event) => (colorScaleMax = numberOrNull(event.currentTarget.value))}
-                    title={$t("legend.maximumTitle")}
-                />
-            </div>
-        </div>
     {/if}
 
     {#if categoryOverflow === null && strip.length > 0}
@@ -189,6 +194,21 @@
                 {/each}
             </div>
         </div>
+
+        {#if ticks.length > 0}
+            <div class="ticks">
+                {#each ticks as tick, index (index)}
+                    <span
+                        class="tick"
+                        style="left: {tick.position * 100}%;"
+                        data-align={tickAlign(tick.position)}
+                    >
+                        <span class="tick-mark"></span>
+                        <span class="tick-label">{tick.label}</span>
+                    </span>
+                {/each}
+            </div>
+        {/if}
     {/if}
 </div>
 
@@ -205,11 +225,15 @@
             min-width: 0;
         }
 
-        .reverse {
+        .label-row {
             display: flex;
             align-items: center;
-            gap: 0.375rem;
-            font-size: var(--font-size-sm);
+            justify-content: space-between;
+
+            :global(.style-button) {
+                width: 1.5rem;
+                height: 1.5rem;
+            }
         }
 
         .categories {
@@ -218,11 +242,47 @@
             color: var(--muted-foreground);
         }
 
-        // Two equal columns that may shrink. A long value must not widen the box.
-        .range {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-            gap: 0.5rem;
+        // The ticks sit close under the strip, not at the gap of the column.
+        .ticks {
+            position: relative;
+            height: 1.25rem;
+            margin-top: -0.5rem;
+            font-size: var(--font-size-xs);
+            color: var(--muted-foreground);
+
+            .tick {
+                position: absolute;
+                top: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                transform: translateX(-50%);
+
+                &[data-align="start"] {
+                    align-items: flex-start;
+                    transform: none;
+                }
+
+                &[data-align="end"] {
+                    align-items: flex-end;
+                    transform: translateX(-100%);
+                }
+            }
+
+            .tick-mark {
+                width: 1px;
+                height: 0.25rem;
+                background-color: var(--muted-foreground);
+            }
+
+            // A long text value must not run into the label at the other end.
+            .tick-label {
+                max-width: 7rem;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                line-height: 1;
+            }
         }
 
         .colors {

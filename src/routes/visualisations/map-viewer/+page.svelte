@@ -15,6 +15,7 @@
     import { getDefaultQueryActions } from "@/components/query-builder/QueryActions";
     import MapDrawTools from "@/components/visualisation/MapDrawTools.svelte";
     import CoordinateColumnsDialog from "@/components/visualisation/CoordinateColumnsDialog.svelte";
+    import PointStyleDialog from "@/components/visualisation/PointStyleDialog.svelte";
     import { MapViewController } from "@/components/visualisation/MapViewController.svelte";
     import Button from "@/components/buttons/Button.svelte";
     import SettingsIcon from "@lucide/svelte/icons/settings";
@@ -42,6 +43,9 @@
 
     /** True while the coordinate columns dialog is open. */
     let isColumnsOpen = $state(false);
+
+    /** True while the point style dialog is open. */
+    let isStyleOpen = $state(false);
 
     onMount(() => {
         // A deep-link opens one more block. `?q=` comes from "open in workbench"
@@ -108,7 +112,14 @@
     // Repaint when the Legend changes the palette or the range. The reads below
     // are the dependencies; the redraw itself rebuilds the colour table.
     $effect(() => {
-        void [map.palette, map.paletteReverse, map.colorScaleMin, map.colorScaleMax, map.opacity];
+        void [
+            map.palette,
+            map.paletteReverse,
+            map.colorScaleMin,
+            map.colorScaleMax,
+            map.opacity,
+            map.pointScale
+        ];
         map.redrawColors();
     });
 
@@ -303,28 +314,17 @@
                             </div>
 
                             <Legend
-                                bind:colorScaleMin={map.colorScaleMin}
-                                bind:colorScaleMax={map.colorScaleMax}
+                                colorScaleMin={map.colorScaleMin}
+                                colorScaleMax={map.colorScaleMax}
                                 autoColorScaleMin={map.autoColorScaleMin}
                                 autoColorScaleMax={map.autoColorScaleMax}
                                 bind:palette={map.palette}
-                                bind:paletteReverse={map.paletteReverse}
+                                paletteReverse={map.paletteReverse}
                                 categories={map.categoryValues}
                                 categoryOverflow={map.categoryOverflow}
                                 temporal={map.colorScaleTemporal}
+                                onOpenStyle={() => (isStyleOpen = true)}
                             />
-
-                            <div class="field">
-                                <Label size="sm" for="mapOpacity">{$t("map.opacity")}</Label>
-                                <input
-                                    id="mapOpacity"
-                                    type="range"
-                                    min="0.1"
-                                    max="1"
-                                    step="0.05"
-                                    bind:value={map.opacity}
-                                />
-                            </div>
                         </div>
                     </div>
 
@@ -363,6 +363,16 @@
     candidates={map.coordinateCandidates}
     pair={map.coordinateColumns}
     onApply={applyCoordinateColumns}
+/>
+
+<PointStyleDialog
+    bind:open={isStyleOpen}
+    bind:pointScale={map.pointScale}
+    bind:opacity={map.opacity}
+    bind:paletteReverse={map.paletteReverse}
+    bind:colorScaleMin={map.colorScaleMin}
+    bind:colorScaleMax={map.colorScaleMax}
+    showRange={map.categoryValues === null}
 />
 
 <style lang="scss">

@@ -9,6 +9,8 @@
     export let title: string = "";
     export let width: string = "500px";
     export let subtitle: string = "";
+    /** "clear" keeps the page behind the modal visible, for a setting that shows its effect live. */
+    export let backdrop: "dim" | "clear" = "dim";
 
     let shortRandomString = Utils.randomUUID().slice(0, 8);
 
@@ -33,6 +35,7 @@
 <div
     id="modal-backdrop-{shortRandomString}"
     class="backdrop"
+    class:clear={backdrop === "clear"}
     role="presentation"
     on:click={() => (canCloseModal ? onClose() : undefined)}
 >
@@ -74,6 +77,15 @@
         background: var(--overlay);
         cursor: default;
         z-index: 49;
+
+        // Without the dim, a stronger shadow lifts the box off the page.
+        &.clear {
+            background: transparent;
+
+            .modal {
+                box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+            }
+        }
 
         .modal {
             position: fixed;

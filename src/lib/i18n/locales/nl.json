@@ -583,6 +583,12 @@
         "dataColumn": "Datakolom",
         "pickCoordinates": "Kies de breedtegraad- en lengtegraadkolom",
         "opacity": "Dekking van de punten",
+        "pointStyle": {
+            "open": "Stijl van de punten wijzigen",
+            "title": "Puntstijl",
+            "size": "Grootte van de punten",
+            "sizeValue": "{scale, number}×"
+        },
         "needsCoordinates": "De query moet een breedtegraad- en een lengtegraadkolom bevatten.",
         "selectQuery": "Kies hierboven een geldige query om die op de kaart te zien.",
         "toast": {

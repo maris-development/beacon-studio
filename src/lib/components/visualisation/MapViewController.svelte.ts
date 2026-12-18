@@ -58,6 +58,12 @@ import {
 } from "@/colors/palettes";
 import { resolveCoordinateColumns, type CoordinatePair } from "@/geo/spatial-selection";
 import { cellRadiusMeters, gridSpacing } from "@/geo/grid-spacing";
+import {
+    DEFAULT_OPACITY,
+    DEFAULT_POINT_SCALE,
+    normalisePointScale,
+    pointRadius
+} from "./point-style";
 import { mapLibreLocale } from "@/geo/map-locale";
 import { plottableColumns } from "@/plots/plot-data";
 import type { MapCameraState, MapViewState } from "@/stores/stored-query";
@@ -138,7 +144,9 @@ export class MapViewController {
     /** True when the globe turns by itself. It turns only while {@link globe} is true. */
     rotate = $state(false);
     /** The opacity of the points, from 0 to 1. A lower value shows the base map under them. */
-    opacity = $state(1);
+    opacity = $state(DEFAULT_OPACITY);
+    /** The size factor of the points. See `pointRadius`. */
+    pointScale = $state(DEFAULT_POINT_SCALE);
     /** True after the first style load. `setProjection` needs a style. */
     private styleReady = false;
     /** True while the user holds the mouse or a finger on the map. The globe then stops. */
@@ -426,7 +434,8 @@ export class MapViewController {
 
         this.globe = view?.globe === true;
         this.rotate = view?.rotate === true;
-        this.opacity = view?.opacity ?? 1;
+        this.opacity = view?.opacity ?? DEFAULT_OPACITY;
+        this.pointScale = normalisePointScale(view?.pointScale);
         this.stopSpin();
         this.applyProjection();
 
@@ -457,7 +466,8 @@ export class MapViewController {
             camera: this.camera,
             globe: this.globe,
             rotate: this.rotate,
-            opacity: this.opacity
+            opacity: this.opacity,
+            pointScale: this.pointScale
         };
 
         if (!blockId || blockId !== this.viewBlockId) return null;
@@ -981,15 +991,10 @@ export class MapViewController {
             throw new Error("Table is not loaded");
         }
 
-        // A grid cell fills its cell at every zoom. A scattered point stays easy to see.
-        let radius = 100;
-        let radiusMinPixels = 3;
-        let radiusMaxPixels = 20;
-        if (this.gridRadius !== null) {
-            radius = this.gridRadius;
-            radiusMinPixels = 1;
-            radiusMaxPixels = Number.MAX_SAFE_INTEGER;
-        }
+        const { radius, radiusMinPixels, radiusMaxPixels } = pointRadius(
+            this.gridRadius,
+            this.pointScale
+        );
 
         let beforeId: string | undefined = undefined;
         if (this.map && this.styleReady) beforeId = pointsBeforeLayerId(this.map.getStyle().layers);
@@ -1021,7 +1026,8 @@ export class MapViewController {
                     this.categoryVersion,
                     this.categoryOverflow,
                     this.gridRadius
-                ]
+                ],
+                getRadius: [this.pointScale, this.gridRadius]
             }
         });
     }

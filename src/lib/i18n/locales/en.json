@@ -583,6 +583,12 @@
         "dataColumn": "Data column",
         "pickCoordinates": "Pick the latitude and longitude columns",
         "opacity": "Point opacity",
+        "pointStyle": {
+            "open": "Change the point style",
+            "title": "Point style",
+            "size": "Point size",
+            "sizeValue": "{scale, number}×"
+        },
         "needsCoordinates": "The query must select a latitude and a longitude column.",
         "selectQuery": "Select a valid query above to see it on the map.",
         "toast": {

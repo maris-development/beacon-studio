@@ -583,6 +583,12 @@
         "dataColumn": "Columna de datos",
         "pickCoordinates": "Elegir las columnas de latitud y longitud",
         "opacity": "Opacidad de los puntos",
+        "pointStyle": {
+            "open": "Cambiar el estilo de los puntos",
+            "title": "Estilo de los puntos",
+            "size": "Tamaño de los puntos",
+            "sizeValue": "{scale, number}×"
+        },
         "needsCoordinates": "La consulta debe seleccionar una columna de latitud y una de longitud.",
         "selectQuery": "Selecciona arriba una consulta válida para verla en el mapa.",
         "toast": {

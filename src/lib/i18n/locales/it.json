@@ -583,6 +583,12 @@
         "dataColumn": "Colonna dati",
         "pickCoordinates": "Scegli le colonne di latitudine e longitudine",
         "opacity": "Opacità dei punti",
+        "pointStyle": {
+            "open": "Cambia lo stile dei punti",
+            "title": "Stile dei punti",
+            "size": "Dimensione dei punti",
+            "sizeValue": "{scale, number}×"
+        },
         "needsCoordinates": "La query deve selezionare una colonna di latitudine e una di longitudine.",
         "selectQuery": "Seleziona sopra una query valida per vederla sulla mappa.",
         "toast": {
